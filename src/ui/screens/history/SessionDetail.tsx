@@ -24,6 +24,7 @@ import { Choice, Confirm, Question, Sheet, Stepper } from '../../components';
 import { effortLabel, lb, shortDate, spareLabel } from '../../format';
 import { addableAssist, addableLifts, addedAssist, addedLift } from '../../session/forgotten';
 import { useApp } from '../../store';
+import { bodyweightOn, squatTotalLoad } from '../../totalLoad';
 import { kindLabel } from '../lifting/LiftCard';
 
 export type LoggedSession = LiftingSessionEvent | ConditioningSessionEvent;
@@ -90,8 +91,11 @@ function setsText(log: LiftLog): string {
     .join(' · ');
 }
 
-function LiftLine(props: { log: LiftLog; program: Program }) {
+function LiftLine(props: { log: LiftLog; program: Program; bodyweightLb?: number | null }) {
   const { log, program } = props;
+  // The squat's total load (Q31), from the lowest weight lifted, as for the rules (Q4).
+  const lifted = log.sets.filter((s) => !s.skipped && s.reps > 0).map((s) => s.weight);
+  const total = log.lift === 'squat' && props.bodyweightLb && lifted.length > 0 ? squatTotalLoad(Math.min(...lifted), props.bodyweightLb) : null;
   const label = program.lifts[log.lift].label;
   const kind = kindLabel(program, log.prescription.kind) ?? (log.prescription.kind === 'calibration' ? 'Calibration' : null);
   let body: string;
@@ -109,6 +113,7 @@ function LiftLine(props: { log: LiftLog; program: Program }) {
         {log.effort && <span class="small muted">{effortLabel(program, log.effort)}</span>}
       </div>
       <div class="small">{body}</div>
+      {total !== null && <div class="small muted num">Total load about {total} lb with your bodyweight</div>}
       {log.calibration && log.calibration.sets.length > 0 && (
         <div class="small muted">Ramp: {log.calibration.sets.map((s) => `${lb(s.weight)} × ${s.reps}`).join(', ')}</div>
       )}
@@ -126,8 +131,9 @@ function assistLine(name: string, a: AssistMovementLog): string {
 }
 
 function LiftingSummary(props: { ev: LiftingSessionEvent }) {
-  const { program } = useApp();
+  const { program, input } = useApp();
   const { ev } = props;
+  const bodyweightLb = useMemo(() => bodyweightOn(input, ev.date)?.lb ?? null, [input, ev.date]);
   const answers = [
     ev.checkIns.lastNightUnder6 ? 'Last night under 6 hours' : null,
     ev.checkIns.mostNightsUnder7 ? 'Most nights under 7 hours' : null,
@@ -139,7 +145,7 @@ function LiftingSummary(props: { ev: LiftingSessionEvent }) {
       {ev.weekType !== 'normal' && <p class="stage">{ev.weekType === 'light' ? 'Light week' : 'Floor week'}</p>}
       <ul class="lines plain">
         {ev.lifts.map((log) => (
-          <LiftLine key={log.lift} log={log} program={program} />
+          <LiftLine key={log.lift} log={log} program={program} bodyweightLb={bodyweightLb} />
         ))}
         {ev.assist?.chin && <li class="small">{assistLine('Chins', ev.assist.chin)}</li>}
         {ev.assist?.dip && <li class="small">{assistLine('Dips', ev.assist.dip)}</li>}

@@ -1,10 +1,11 @@
 // A lift's card: weight, plates, warm-ups, one-tap work sets, effort chips,
 // and its menu with Pain stop and the weight actually lifted (SPEC.md section 5.3).
 
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import {
   largestLoadableAtOrBelow,
   platesPerSide,
+  READINGS,
   smallestLoadableAbove,
   type BarbellLiftId,
   type EffortRating,
@@ -15,7 +16,7 @@ import {
 } from '../../../engine';
 import { nowIso } from '../../clock';
 import { Choice, PlateBar, Question, Sheet, YesNo, useLongPress } from '../../components';
-import { lb, platesText } from '../../format';
+import { lb, platesText, shortDate } from '../../format';
 import {
   answerLayoffHeavy,
   isRated,
@@ -38,6 +39,7 @@ import {
   type LiftingDraft,
 } from '../../session/lifting';
 import { useApp } from '../../store';
+import { bodyweightOn, squatTotalLoad } from '../../totalLoad';
 import type { Update } from './shared';
 
 /** What the card's kicker says when the lift isn't running its usual heavy work (L6). */
@@ -121,6 +123,19 @@ function straightSetsCue(lp: LiftPlan, cutsApplied: number): string | null {
   return lp.lift === 'squat' || lp.lift === 'deadlift' ? `${base} Never shorten these rests.` : base;
 }
 
+/** The squat's bar plus the share of bodyweight that rises with it (Q31). */
+function TotalLoad(props: { bar: number; date: string }) {
+  const { input } = useApp();
+  const bw = useMemo(() => bodyweightOn(input, props.date), [input, props.date]);
+  if (!bw) return null;
+  return (
+    <p class="small muted num">
+      Total load about {squatTotalLoad(props.bar, bw.lb)} lb: the bar plus {Math.round(READINGS.SQUAT_BODYWEIGHT_SHARE * 100)}% of your {lb(bw.lb)} lb
+      {bw.stale ? ` (weigh-in ${shortDate(bw.date)})` : ''}.
+    </p>
+  );
+}
+
 export function LiftCard(props: { lp: LiftPlan; d: LiftingDraft; update: Update; inv: Inventory; prevLabel?: string }) {
   const { program } = useApp();
   const { lp, d, update, inv } = props;
@@ -161,6 +176,7 @@ export function LiftCard(props: { lp: LiftPlan; d: LiftingDraft; update: Update;
       {lp.stageLabel && <span class="stage">{lp.stageLabel}</span>}
       {l.weight !== null && <p class="cue">Changed from {lb(lp.weight)}.</p>}
       <PlateBar weight={W} plates={plates} />
+      {lp.lift === 'squat' && <TotalLoad bar={W} date={d.date} />}
       {lp.notes.map((n) => (
         <p class="cue" key={n}>
           {n}
