@@ -266,6 +266,8 @@ Unless a scenario gives a date, assume program week 10 or later and no maintenan
 
 **T112 · The setting he used (§7).** Given chins prescribed at 150 lb of help. When he does them at 155 and makes them with room. Then the next session is 150, not 145. In a reps build at 150 with a target of 6, a session made at 155 makes the next 155 for 7s. Weighted at 2.5 lb, a session made with 10 lb on the belt makes the next 12.5. The session screen and the session editor both log the changed setting.
 
+**T113 · Squat total load (SPEC §5.3).** Given a weigh-in of 265.4 lb. Then a 182.5-lb squat shows a total load of about 408 lb, the bar plus 85% of bodyweight, and last year's 250 at 240 lb would have shown 454. The weigh-in used is the latest on or before the session's date, setup's included, and its date shows when it's more than 14 days old. The total changes no prescription.
+
 **T101 · Time after all (§1).** Given Wednesday 11-04 skipped. When a lifting session is logged on Wednesday anyway. Then Wednesday is done, Thursday 11-05 is conditioning, and Saturday 11-07 is off.
 
 **T102 · Light squat day after a move (§6).** Given the light squat day on and a 200 squat on Monday 11-09. When Wednesday 11-11 is skipped. Then Thursday 11-12's squat is 2×5 at 160, because Saturday 11-14 can still follow, and Saturday's squat is heavy. With Wednesday simply missed and Thursday swapped to lifting, Thursday's squat is heavy.

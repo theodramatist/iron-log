@@ -1,6 +1,6 @@
 // Readings of RULES.md where it was ambiguous (CLAUDE.md, ground rule 1).
 // The owner decided Q1 through Q21 on 2026-11-03, asked for Q22 and Q23 on
-// 2026-11-04, Q24 on 2026-11-09, Q26 and Q27 on 2026-11-14, and Q28 through Q30 on 2026-11-16. Each decision is an [app rule]
+// 2026-11-04, Q24 on 2026-11-09, Q26 and Q27 on 2026-11-14, Q28 through Q30 on 2026-11-16, and Q31 on 2026-11-29. Each decision is an [app rule]
 // in the RULES.md section named, and its number matches QUESTIONS.md. New
 // questions get a constant here and an entry there.
 
@@ -89,6 +89,12 @@ export const READINGS = {
 
   /** Q30 (section 7, T112): a chin or dip setting he changes is the session's setting, so every mode goes on from what he used. */
   ASSIST_FROM_LOGGED_SETTING: true,
+
+  /**
+   * Q31 (SPEC section 5.3, T113): the share of bodyweight that rises with the bar in a squat, for the total-load
+   * line. Feet and shins are about 12% of body mass and the thighs rise only partway (Winter's segment table).
+   */
+  SQUAT_BODYWEIGHT_SHARE: 0.85,
 
   /** Q18 (section 14): time projection estimates, in seconds. */
   BIKE_WARMUP_SEC: 300,
