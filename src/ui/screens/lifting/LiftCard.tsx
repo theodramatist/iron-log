@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import {
   largestLoadableAtOrBelow,
+  percentWeight,
   platesPerSide,
   READINGS,
   smallestLoadableAbove,
@@ -19,17 +20,24 @@ import { Choice, PlateBar, Question, Sheet, YesNo, useLongPress } from '../../co
 import { lb, platesText, shortDate } from '../../format';
 import {
   answerLayoffHeavy,
+  backoffDrafts,
+  backoffWeightOf,
   isRated,
   liftDraft,
   liftMissed,
+  lowerBackoffReps,
   lowerReps,
   missedRestSec,
   ratesCrisp,
   restAfterMiss,
   setEffort,
+  setSingle,
   setWorkWeight,
   startTimer,
+  tapBackoff,
   tapSet,
+  toggleBackoffForm,
+  toggleBackoffSkipped,
   toggleFormBroke,
   togglePainStop,
   toggleSkipped,
@@ -55,6 +63,12 @@ export function kindLabel(program: Program, kind: PrescriptionKind): string | nu
       return `Return at ${Math.round(program.safety.painReturnFraction * 100)}%`;
     case 'graduated':
       return 'Graduated';
+    case 'top':
+      return 'Top set';
+    case 'medium':
+      return 'Lighter day';
+    case 'single':
+      return 'Heavy single';
     default:
       return null;
   }
@@ -74,6 +88,7 @@ function liftHeader(lp: LiftPlan, weight: number, kind: string | null) {
         <div class="big">{lb(weight)}</div>
         <div class="small muted num">
           {lp.sets}×{lp.reps}
+          {lp.backoff ? ` + ${lp.backoff.sets}×${lp.backoff.reps}` : ''}
         </div>
       </div>
     </div>
@@ -164,6 +179,31 @@ export function LiftCard(props: { lp: LiftPlan; d: LiftingDraft; update: Update;
     update(liftDraft(next, lp).sets[i]?.formBroke ? restAfterMiss(next, lp, program) : next);
   };
   const setsCue = straightSetsCue(lp, d.cutsApplied);
+  const backoffs = backoffDrafts(lp, l);
+  const backoffWeight = backoffWeightOf(lp, l);
+  const topLogged = l.sets.some((s) => s.state !== 'todo');
+  const tapBack = (i: number) => {
+    const wasDone = backoffs[i]?.state === 'done';
+    const next = tapBackoff(d, lp, i);
+    update(wasDone || !lp.backoff ? next : startTimer(next, `${lp.label} back-off`, lp.backoff.restSec, nowIso()));
+  };
+  /** A changed top set takes its back-off sets with it, at the same fraction. */
+  const changeWeight = (w: number) => {
+    if (w === lp.weight) return update(setWorkWeight(d, lp, null));
+    const bw = lp.backoff && lp.kind === 'top' ? percentWeight(w, lp.backoff.fraction, lp.lift, inv, program.rounding.percentWeightsToLb) : null;
+    update(setWorkWeight(d, lp, w, bw));
+  };
+
+  // Section 14's fourth cut: the pull-choice lift sits out so the press stays.
+  if (d.cutsApplied >= 4 && lp.skipOnLongDay && !topLogged) {
+    return (
+      <section class="card" aria-label={lp.label}>
+        <div class="card-kicker">Slot {lp.slot}</div>
+        <div class="card-title">{lp.label}</div>
+        <p class="cue">Skipped today to save time. It picks up at the same weight next time.</p>
+      </section>
+    );
+  }
 
   return (
     <section class="card" aria-label={lp.label}>
@@ -175,6 +215,9 @@ export function LiftCard(props: { lp: LiftPlan; d: LiftingDraft; update: Update;
       </div>
       {lp.stageLabel && <span class="stage">{lp.stageLabel}</span>}
       {l.weight !== null && <p class="cue">Changed from {lb(lp.weight)}.</p>}
+      {lp.kind === 'top' && lp.single?.due && !topLogged && (
+        <p class="cue">A max check is due. Tap ⋯ to swap today's top set for one heavy single at {lb(lp.single.weight)}.</p>
+      )}
       <PlateBar weight={W} plates={plates} />
       {lp.lift === 'squat' && <TotalLoad bar={W} date={d.date} />}
       {lp.notes.map((n) => (
@@ -199,7 +242,7 @@ export function LiftCard(props: { lp: LiftPlan; d: LiftingDraft; update: Update;
             </Question>
           )}
           <div class="card-kicker" style={{ marginTop: '12px' }}>
-            Work sets
+            {lp.kind === 'top' ? 'Top set' : lp.kind === 'single' ? 'Heavy single' : 'Work sets'}
           </div>
           {setsCue && <p class="small muted">{setsCue}</p>}
           <div class="sets">
@@ -208,13 +251,60 @@ export function LiftCard(props: { lp: LiftPlan; d: LiftingDraft; update: Update;
             ))}
           </div>
           <p class="small muted">Tap a set when it's done. Hold a set to mark it skipped.</p>
-          {wantsRating(lp, l) && <EffortChips lift={lp.lift} value={l.effort} onChange={(e) => update(setEffort(d, lp, e))} />}
+          {wantsRating(lp, l) && <EffortChips lift={lp.lift} kind={lp.kind} value={l.effort} onChange={(e) => update(setEffort(d, lp, e))} />}
           {isRated(lp) && missed && <p class="cue">Missed reps. The rating is set to missed.</p>}
+          {lp.backoff && (
+            <div aria-label={`${lp.label} back-off sets`} role="group">
+              <div class="card-kicker" style={{ marginTop: '12px' }}>
+                Back-off sets · <span class="num">{lb(backoffWeight)}</span>
+              </div>
+              <p class="small muted">
+                <span class="num">{platesText(backoffWeight === lp.backoff.weight ? lp.backoff.plates : (platesPerSide(backoffWeight, inv) ?? []))}</span>. Not rated. If one
+                turns into a grind, take 5% off the next.
+              </p>
+              <div class="sets">
+                {backoffs.map((s, i) => (
+                  <SetButton
+                    key={i}
+                    n={i + 1}
+                    target={lp.backoff!.reps}
+                    s={s}
+                    onTap={() => tapBack(i)}
+                    onMinus={() => update(lowerBackoffReps(d, lp, i))}
+                    onForm={() => update(toggleBackoffForm(d, lp, i))}
+                    onSkip={() => update(toggleBackoffSkipped(d, lp, i))}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
         </>
       )}
       {menu && (
         <Sheet title={lp.label} onClose={() => setMenu(false)}>
-          <WeightChanger weight={W} prescribed={lp.weight} inv={inv} onChange={(w) => update(setWorkWeight(d, lp, w === lp.weight ? null : w))} />
+          <WeightChanger weight={W} prescribed={lp.weight} inv={inv} onChange={changeWeight} />
+          {lp.single && (lp.kind === 'top' || lp.kind === 'single') && (
+            <div class="question">
+              <div class="question-text">{lp.kind === 'single' ? 'Heavy single today' : 'Check your max'}</div>
+              <p class="small muted">
+                {lp.kind === 'single'
+                  ? 'The single takes the place of today\'s top set. The back-off sets stay.'
+                  : `One heavy single at ${lb(lp.single.weight)} in place of today's top set, with a rep or two left. The back-off sets stay, and next time's top set doesn't change.`}
+              </p>
+              <button
+                type="button"
+                class="btn btn-ghost"
+                disabled={topLogged}
+                onClick={() => {
+                  update(setSingle(d, lp, lp.kind !== 'single'));
+                  setMenu(false);
+                }}
+              >
+                {lp.kind === 'single' ? 'Back to the top set' : 'Heavy single today'}
+              </button>
+              {topLogged && <p class="small muted">Take back the set you logged to switch.</p>}
+            </div>
+          )}
           <button
             type="button"
             class="btn btn-danger"
@@ -268,12 +358,19 @@ export function SetButton(props: {
   );
 }
 
-export function EffortChips(props: { lift: BarbellLiftId; value: EffortRating | null; onChange: (e: EffortRating) => void }) {
+export function EffortChips(props: {
+  lift: BarbellLiftId;
+  /** A top set or a heavy single is the set being rated (RULES.md section 18), not the last of several. */
+  kind?: PrescriptionKind;
+  value: EffortRating | null;
+  onChange: (e: EffortRating) => void;
+}) {
   const { program } = useApp();
   const options = ratesCrisp(props.lift) ? program.effort.cleanRowCategories : program.effort.categories.filter((c) => c.id !== 'missed');
+  const one = props.kind === 'top' ? 'top set' : props.kind === 'single' ? 'single' : null;
   return (
-    <Question text="How did the last work set feel?">
-      <p class="small muted">Judge it by {program.effort.judgeBy}.</p>
+    <Question text={one ? `How did the ${one} feel?` : 'How did the last work set feel?'}>
+      <p class="small muted">{one ? (one === 'single' ? 'Judge it by how many more reps you had.' : 'Judge it by its slowest rep.') : `Judge it by ${program.effort.judgeBy}.`}</p>
       <Choice
         label="Effort rating"
         options={options.map((o) => ({ value: o.id as EffortRating, label: o.label }))}

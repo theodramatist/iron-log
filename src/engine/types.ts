@@ -11,6 +11,10 @@ export type LocalDate = string;
 export type IsoTimestamp = string;
 
 export type BarbellLiftId = 'squat' | 'press' | 'bench' | 'deadlift' | 'powerClean' | 'row';
+/** The lifts that move to top sets after their novice run (RULES.md section 18). */
+export type MainLiftId = 'squat' | 'press' | 'bench' | 'deadlift';
+/** A day of section 18's three-day rotation. */
+export type RotationDay = 1 | 2 | 3;
 export type AssistLiftId = 'chin' | 'dip';
 export type LiftId = BarbellLiftId | AssistLiftId;
 export type Workout = 'A' | 'B';
@@ -26,7 +30,11 @@ export type PainStatus = 'none' | 'paused' | 'returning';
 export type AgeBracket = 'under40' | '40plus';
 export type PullChoice = 'row' | 'powerClean';
 
-/** What a lift ran in a session. Only `heavy` and `calibration` move progression. */
+/**
+ * What a lift ran in a session. `heavy` and `calibration` move novice
+ * progression, and `top` moves a top-set lift (section 18). `medium` is a
+ * top-set lift's lighter day, and `single` is a heavy single in place of a top set.
+ */
 export type PrescriptionKind =
   | 'heavy'
   | 'calibration'
@@ -34,7 +42,10 @@ export type PrescriptionKind =
   | 'lightWeek'
   | 'floor'
   | 'painReturn'
-  | 'graduated';
+  | 'graduated'
+  | 'top'
+  | 'medium'
+  | 'single';
 
 export interface PlatePair {
   lb: number;
@@ -116,6 +127,8 @@ export interface LiftLog {
   /** Not reached because time ran out or he had to leave. Not a miss. */
   notReached?: boolean;
   calibration?: { sets: CalibrationSetLog[] };
+  /** The back-off sets after a top set (section 18). They're logged and change nothing. */
+  backoff?: { weight: number; reps: number; sets: WorkSetLog[] };
 }
 
 export interface AssistMovementLog {
@@ -144,6 +157,8 @@ export interface SubstitutionLog {
 export interface LiftingSessionEvent extends BaseEvent {
   type: 'liftingSession';
   workout: Workout;
+  /** The day of section 18's rotation, once a main lift has moved to top sets. */
+  rotationDay?: RotationDay;
   weekType: WeekType;
   startedAt?: IsoTimestamp;
   endedAt?: IsoTimestamp;
@@ -234,6 +249,7 @@ export type SuggestionKind =
   | 'lightWeek'
   | 'foodLever'
   | 'graduation'
+  | 'topSetReview'
   | 'earlyStall'
   | 'maintenanceBreak'
   | 'sorenessNote';
@@ -252,8 +268,9 @@ export interface OverrideEvent extends BaseEvent {
    * `assistance`: a chin or dip assistance setting.
    * `lcw`: the base weight, as after a long layoff's editable start.
    * `restart`: restart a graduated lift's novice run at `value`.
+   * `topSets`: move a main lift to top sets at `value` (section 18).
    */
-  field: 'next' | 'assistance' | 'lcw' | 'restart';
+  field: 'next' | 'assistance' | 'lcw' | 'restart' | 'topSets';
   value: number;
   sets?: number;
   reps?: number;
@@ -328,9 +345,34 @@ export interface LiftHistoryEntry {
   reset: boolean;
 }
 
+/** A main lift's state once it has moved to top sets (RULES.md section 18). */
+export interface TopState {
+  /** Fives, or triples after a stall on fives. */
+  reps: 5 | 3;
+  /** The next top set. */
+  weight: number;
+  /** How `weight` came from the last top set, so a short night or an easy week can take the step back. */
+  basis: { from: number; steps: number };
+  /** The last top set's weight in fives terms (a triple's divided by 1.06). The lighter days work from it. */
+  ref: number;
+  /** Top sets in a row that were a grind or a miss. Two is a stall. */
+  strikes: number;
+  resets: number;
+  /** The last five-rep top set made, or the starting weight before the first. */
+  lastFive: number;
+  since: LocalDate;
+  /** The last stall, to triples or a reset, for the light-week trigger. */
+  stalledOn: LocalDate | null;
+  /** After a reset: make a five above `above` by `by`, or the review note shows. */
+  review: { above: number; by: LocalDate } | null;
+  lastSingleOn: LocalDate | null;
+}
+
 export interface LiftState {
   lift: BarbellLiftId;
   needsCalibration: boolean;
+  /** Set once a main lift has moved to top sets (section 18). Its stage is then GRADUATED. */
+  top: TopState | null;
   /** The base the next prescription builds on, normally the last weight made. */
   lcw: number | null;
   next: NextPrescription | null;

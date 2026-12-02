@@ -189,10 +189,13 @@ describe('§11 Missed training', () => {
     const log = graduatedPress();
     expect(log.state('press')).toMatchObject({ stage: 'GRADUATED', lastCompleted: { weight: 92.5 } });
     log.lift('2027-03-01'); // 10 days away
-    expect(log.state('press')?.stage).toBe('GRADUATED');
-    expect(log.liftPlan('2027-03-03', 'press')).toMatchObject({ kind: 'graduated', weight: 82.5, sets: 3, reps: 5 });
-    expect(log.day('2027-03-03').summary).toContain('Press 3×5 · 82.5 · graduated');
-    // Only the prefill drops: the restart suggestion still works from 92.5 (Q17).
+    expect(log.state('press')).toMatchObject({ stage: 'GRADUATED', lcw: 82.5, top: { reps: 5, weight: 82.5 } });
+    // Section 18: it stays on top sets, and its Day 2 top set takes the drop.
+    expect(log.plan('2027-03-03').rotationDay).toBe(2);
+    expect(log.liftPlan('2027-03-03', 'press')).toMatchObject({ kind: 'top', weight: 82.5, sets: 1, reps: 5 });
+    // Three back-off sets: 2027-03-03 is inside a maintenance break.
+    expect(log.day('2027-03-03').summary).toContain('Press 1×5 · 82.5, then 3×5 · 72.5');
+    // Only the next top set drops: the restart suggestion still works from 92.5 (Q17).
     expect(log.state('press')?.lastCompleted).toEqual({ weight: 92.5, sets: 3, reps: 5 });
 
     // More than 60 days starts a fresh run, and the graduation note goes with it.

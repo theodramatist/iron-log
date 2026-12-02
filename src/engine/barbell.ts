@@ -14,6 +14,7 @@ import {
   tableJump,
 } from './programAccess';
 import { READINGS } from './readings';
+import { dropTopSet, enterTopSets, isMainLift, repeatTopSet } from './topsets';
 import type {
   AgeBracket,
   BarbellLiftId,
@@ -107,6 +108,11 @@ function graduate(s: LiftState, ctx: LiftCtx): void {
   const { program } = ctx;
   const n = normalScheme(program, s.lift);
   const weight = s.lcw ?? s.lastHeavyWeight ?? 0;
+  // Section 18: a main lift moves to top sets. Replay moves its partner and shows the note.
+  if (READINGS.TOP_SETS_AFTER_NOVICE && isMainLift(s.lift)) {
+    enterTopSets(s, weight, ctx.date, program);
+    return;
+  }
   s.stage = 'GRADUATED';
   s.lastCompleted = { weight, sets: n.sets, reps: n.reps };
   s.next = normalAt(program, s.lift, weight);
@@ -285,6 +291,8 @@ export function applyLayoffBand(
   const { program } = ctx;
   const bands = program.missedTraining.bands;
   if (days <= 7) {
+    // Section 18: a top set that was due an increase repeats the last one's weight.
+    if (s.top) repeatTopSet(s);
     if (s.stage === 'NORMAL') {
       s.next = normalAt(program, s.lift, s.lcw);
       s.nextBasis = FIXED;
@@ -312,6 +320,12 @@ export function applyLayoffBand(
     s.smallJumpCount = 0;
     s.smallJumpReachedOn = null;
     s.lastCompleted = null;
+    s.top = null;
+  }
+  if (s.top) {
+    // Section 18: the lift stays on top sets, back to fives at the dropped weight.
+    dropTopSet(s);
+    return;
   }
   if (graduated && days <= 60 && READINGS.GRADUATED_SURVIVES_SHORT_LAYOFF) {
     // Section 17: a graduated lift stays graduated; only its prefill (next) drops.

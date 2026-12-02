@@ -7,8 +7,10 @@ import {
   assistStates,
   effectiveSettings,
   inventoryFrom,
+  isMainLift,
   largestLoadableAtOrBelow,
   liftStates,
+  partnerOf,
   percentWeight,
   smallestLoadableAbove,
   type AssistLiftId,
@@ -44,6 +46,8 @@ function status(s: LiftStateView): string {
   if (s.pain === 'paused') return 'Paused for pain';
   if (s.pain === 'returning') return 'Returning at 90%';
   if (s.needsCalibration) return 'Calibrates first';
+  // Section 18: a main lift past its novice run is on top sets.
+  if (s.top) return s.top.reps === 3 ? 'Top sets: triples' : 'Top sets';
   return STAGE[s.stage];
 }
 
@@ -113,6 +117,9 @@ function historyLine(h: LiftHistoryEntry, program: ReturnType<typeof useApp>['pr
 }
 
 const KIND: Partial<Record<LiftHistoryEntry['kind'], string>> = {
+  top: 'top set',
+  medium: 'lighter day',
+  single: 'heavy single',
   calibration: 'calibration',
   lightDay: 'light day',
   lightWeek: 'light week',
@@ -125,25 +132,41 @@ function LiftDetail(props: { s: LiftStateView; inv: Inventory; onClose: () => vo
   const app = useApp();
   const { program, repo, today } = app;
   const { s, inv } = props;
-  const [editing, setEditing] = useState(false);
-  const graduated = s.stage === 'GRADUATED';
-  const start = graduated
-    ? percentWeight(s.lastCompleted?.weight ?? s.lcw ?? inv.barLb, READINGS.RESTART_SUGGESTED_FRACTION, s.lift, inv)
-    : (s.overrideNext?.weight ?? s.next?.weight ?? s.lcw ?? inv.barLb);
-  const [weight, setWeight] = useState(start);
+  const top = s.top;
+  // Power cleans and rows hold after their novice run. The main lifts move to top sets (section 18).
+  const held = s.stage === 'GRADUATED' && !top;
+  const canMove = isMainLift(s.lift) && !top && s.stage !== 'GRADUATED' && s.lcw !== null && READINGS.TOP_SETS_AFTER_NOVICE;
+  const partner = partnerOf(s.lift);
+  const partnerName = partner ? program.lifts[partner].label.toLowerCase() : null;
+  const restartAt = percentWeight((top ? s.lcw : s.lastCompleted?.weight) ?? s.lcw ?? inv.barLb, READINGS.RESTART_SUGGESTED_FRACTION, s.lift, inv);
+  const nextAt = s.overrideNext?.weight ?? s.next?.weight ?? s.lcw ?? inv.barLb;
+  const [mode, setMode] = useState<null | 'next' | 'restart' | 'topSets'>(null);
+  const [weight, setWeight] = useState(nextAt);
   const [reason, setReason] = useState('');
+  const open = (m: 'next' | 'restart' | 'topSets') => {
+    setWeight(m === 'restart' ? restartAt : m === 'topSets' ? (s.lcw ?? nextAt) : nextAt);
+    setMode(m);
+  };
   const pendingOverride = s.overrideNext
     ? (repo.events().filter((e): e is OverrideEvent => e.type === 'override' && e.lift === s.lift && e.field === 'next').at(-1) ?? null)
     : null;
 
-  const facts: [string, string][] = [
-    ['Next', nextText(s)],
-    ['Base weight', s.lcw === null ? 'Not set yet' : `${lb(s.lcw)} lb`],
-    ['Missed reps yet', s.hasMissed ? 'Yes: jumps are capped' : 'No'],
-    ['Resets', s.resetCount === 0 ? 'None' : `${s.resetCount}, last from ${lb(s.lastResetFrom ?? 0)}${s.lastResetDate ? ` on ${shortDate(s.lastResetDate)}` : ''}`],
-  ];
-  if (s.lift === 'squat') facts.push(['Light squat day', s.lightDayOn ? 'On' : 'Off']);
-  if (s.lift === 'deadlift') facts.push(['Once-a-week deadlift', s.oncePerWeekOn ? 'On' : 'Off']);
+  const facts: [string, string][] = top
+    ? [
+        ['Next top set', nextText(s)],
+        ['Base weight', s.lcw === null ? 'Not set yet' : `${lb(s.lcw)} lb`],
+        ['On top sets since', shortDate(top.since)],
+        ['Top sets of', top.reps === 3 ? '3, after a stall on fives' : '5'],
+        ['Resets', top.resets === 0 ? 'None' : String(top.resets)],
+      ]
+    : [
+        ['Next', nextText(s)],
+        ['Base weight', s.lcw === null ? 'Not set yet' : `${lb(s.lcw)} lb`],
+        ['Missed reps yet', s.hasMissed ? 'Yes: jumps are capped' : 'No'],
+        ['Resets', s.resetCount === 0 ? 'None' : `${s.resetCount}, last from ${lb(s.lastResetFrom ?? 0)}${s.lastResetDate ? ` on ${shortDate(s.lastResetDate)}` : ''}`],
+      ];
+  if (s.lift === 'squat' && !top) facts.push(['Light squat day', s.lightDayOn ? 'On' : 'Off']);
+  if (s.lift === 'deadlift' && !top) facts.push(['Once-a-week deadlift', s.oncePerWeekOn ? 'On' : 'Off']);
   if (s.lift === 'row' || s.lift === 'powerClean') facts.push(['Jumps', s.hasMissed || s.hasBeenNotCrisp ? '2.5 lb' : '5 lb']);
   if (s.pain !== 'none') facts.push(['Pain', s.pain === 'paused' ? 'Paused' : 'Returning at 90%']);
   if (s.holdUntil) facts.push(['Hold until', shortDate(s.holdUntil)]);
@@ -154,7 +177,8 @@ function LiftDetail(props: { s: LiftStateView; inv: Inventory; onClose: () => vo
   return (
     <Sheet title={s.label} onClose={props.onClose}>
       <p class="stage">{status(s)}</p>
-      {graduated && <p class="cue">{program.stallLadder.graduationMessage.replace('{lift}', s.label.toLowerCase())}</p>}
+      {held && <p class="cue">{program.stallLadder.graduationMessage.replace('{lift}', s.label.toLowerCase())}</p>}
+      {top && <p class="cue">One heavy set each rotation, rated the same way, then lighter back-off sets.</p>}
       <dl class="facts">
         {facts.map(([k, v]) => (
           <div key={k}>
@@ -173,15 +197,42 @@ function LiftDetail(props: { s: LiftStateView; inv: Inventory; onClose: () => vo
         </p>
       )}
 
-      {!s.needsCalibration && !editing && (
-        <button type="button" class="btn btn-ghost" onClick={() => setEditing(true)}>
-          {graduated ? 'Restart this lift' : 'Change the next session'}
-        </button>
+      {!s.needsCalibration && mode === null && (
+        <div class="stack">
+          {!held && (
+            <button type="button" class="btn btn-ghost" onClick={() => open('next')}>
+              {top ? 'Change the next top set' : 'Change the next session'}
+            </button>
+          )}
+          {canMove && (
+            <button type="button" class="btn btn-ghost" onClick={() => open('topSets')}>
+              Move to top sets
+            </button>
+          )}
+          {(held || top) && (
+            <button type="button" class="btn btn-ghost" onClick={() => open('restart')}>
+              {top ? 'Restart the novice run' : 'Restart this lift'}
+            </button>
+          )}
+        </div>
       )}
-      {editing && (
+      {mode !== null && (
         <div class="question">
-          <div class="question-text">{graduated ? 'Restart at' : 'Next session at'}</div>
-          {graduated && <p class="small muted">The suggestion is 90% of the last weight you completed. Restarting clears this lift's ladder history.</p>}
+          <div class="question-text">
+            {mode === 'restart' ? 'Restart at' : mode === 'topSets' ? 'Start top sets at' : top ? 'Next top set at' : 'Next session at'}
+          </div>
+          {mode === 'restart' && (
+            <p class="small muted">
+              The suggestion is 90% of the last weight you completed. Restarting clears this lift's ladder history.
+              {top && partnerName ? ` The ${partnerName} restarts with it, since they share days.` : ''}
+            </p>
+          )}
+          {mode === 'topSets' && (
+            <p class="small muted">
+              This ends the novice run for the {s.label.toLowerCase()}: one heavy set of 5 each rotation, then back-off sets.
+              {partnerName ? ` The ${partnerName} moves with it, since they share days.` : ''} Sessions become a three-day rotation.
+            </p>
+          )}
           <div class="stepper" role="group" aria-label="Weight">
             <button type="button" aria-label="Lighter" disabled={lower === null} onClick={() => lower !== null && setWeight(lower)}>
               −
@@ -196,7 +247,7 @@ function LiftDetail(props: { s: LiftStateView; inv: Inventory; onClose: () => vo
             <input id="override-reason" value={reason} onInput={(e) => setReason(e.currentTarget.value)} />
           </div>
           <div class="btn-row">
-            <button type="button" class="btn btn-ghost" onClick={() => setEditing(false)}>
+            <button type="button" class="btn btn-ghost" onClick={() => setMode(null)}>
               Cancel
             </button>
             <button
@@ -207,11 +258,11 @@ function LiftDetail(props: { s: LiftStateView; inv: Inventory; onClose: () => vo
                   type: 'override',
                   date: today,
                   lift: s.lift,
-                  field: graduated ? 'restart' : 'next',
+                  field: mode === 'restart' ? 'restart' : mode === 'topSets' ? 'topSets' : 'next',
                   value: weight,
-                  reason: reason.trim() || (graduated ? 'Restart' : 'Changed by hand'),
+                  reason: reason.trim() || (mode === 'restart' ? 'Restart' : mode === 'topSets' ? 'Moved to top sets' : 'Changed by hand'),
                 });
-                setEditing(false);
+                setMode(null);
               }}
             >
               Save

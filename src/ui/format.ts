@@ -72,3 +72,8 @@ export function effortLabel(program: Program, rating: EffortRating): string {
 export function spareLabel(spare: 0 | 1 | 2): string {
   return spare === 2 ? '2+' : String(spare);
 }
+
+/** "Workout A," or "Day 2" once section 18's rotation is running. */
+export function sessionName(s: { workout?: string | null; rotationDay?: number | null }): string {
+  return s.rotationDay ? `Day ${s.rotationDay}` : `Workout ${s.workout ?? ''}`.trim();
+}

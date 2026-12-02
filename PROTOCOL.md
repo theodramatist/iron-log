@@ -159,11 +159,52 @@ Then the ladder:
 2. **Miss again at that weight.** Next time, do 5×3 at the same weight: the same 15 reps in shorter sets, with at least 5 minutes between sets. For the deadlift, do 2×3 ([Alter](https://startingstrength.com/article/the-reset-why-and-how)). Power cleans are already sets of 3, so they go straight to step 4.
 3. **Then 3×5 at that weight (1×5 for the deadlift).** Make it and you're climbing again. Miss it, and the squat runs the pair once more while the other lifts go to step 4. Light days don't count toward a round, and a light or floor week pauses the count.
 4. **Still stuck, or you miss the short sets.** Reset to 90% of the weight that stalled, rounded down to the nearest 5 lb for the deadlift and 2.5 lb for the rest, and climb back.
-5. **Stall again at or below the weight that forced the reset.** The novice run is over for that lift alone. Hold it at its last completed weight and sets until you pick its next program, such as Starting Strength's Texas Method or a Barbell Medicine template (see What research on trained lifters adds), and keep the other lifts here. A stall above that weight runs the ladder again.
+5. **Stall again at or below the weight that forced the reset.** The novice run is over for that lift. The squat, press, bench, and deadlift move to top sets (see After the novice run). Power cleans and rows hold at their last completed weight and sets. Keep the other lifts here. A stall above that weight runs the ladder again.
 
 Steps 2 and 3 are the 5×3 bridge. Starting Strength's reset guidance supplies the pieces but not this order ([Alter](https://startingstrength.com/article/the-reset-why-and-how)). On a first miss, Alter adds rest, allows broken sets, and switches to sets of 3 when the first sets come up well short. After a true stall she resets 5% and adds a light squat day, and a lift that stalls again moves to new programming, only that lift. The bridge rounds and the 10% reset are this plan's rules. A 10% drop gives a lifter in a deficit more easy sessions before the old weight, at the cost of a longer climb back.
 
 **Check the eating plan before step 4.** If a lift would reach step 4 in the 14 days before a maintenance break (December 7 to 20, 2026, or February 15 to 28, 2027), keep running the 5×3 and 3×5 pair at that weight until the break, then retry the normal sets at the break's first heavy session (December 28 for the first break, after the Christmas floor week). If a lift reaches step 4 in the first eight weeks and recovery feels poor, start the eating plan's second Shake on lifting days and give that lift one more round of the pair before you reset it (this plan's rule).
+
+## After the novice run
+
+A lift that finishes the ladder above moves to top sets (this plan's rule, chosen in December 2026). The press and the bench move together, when the first of them gets there, because they share days. The squat and the deadlift each move when their own ladder ends. Until a lift moves, it keeps its novice progression inside the new week.
+
+**The week becomes a three-day rotation.** Do the days in order whenever you lift. A missed day pushes the rotation back, and nothing is skipped.
+
+| | Day 1 | Day 2 | Day 3 |
+| --- | --- | --- | --- |
+| Squat | Top set | 2×5 at 80% | 3×3 at the top-set weight |
+| Bench | Top set | | 3×6 at 85%, each rep paused on the chest |
+| Press | 3×5 at 85% | Top set | 3×5 at 90% |
+| Deadlift | | Top set | |
+| Power cleans or rows | As before | | As before |
+| Chins and dips | As before | As before | As before |
+
+The percentages are of that lift's last top set.
+
+**A top set** is one heavy set of 5, judged like every last set so far. Aim to finish it with a rep or two left. Then do two back-off sets of 5 at 90% of it, or one for the deadlift. If a back-off set turns into a grind, take 5% off the next one. The lighter days aren't rated: they should feel easy.
+
+**Adding weight.** The top set decides, once a rotation:
+
+| The top set felt | Next top set |
+| --- | --- |
+| Light, or 3–4 reps left | Two steps heavier |
+| 1–2 reps left | One step heavier |
+| A grind, or missed reps | The same weight |
+
+A step is 5 lb for the squat and deadlift, 2.5 lb for the bench, and 1 lb for the press.
+
+**When a top set stalls.** Two top sets in a row at the same weight that are a grind or a miss make a stall. Switch that lift to a top set of 3 at 6% more weight, with three back-off sets of 3. If the triples stall too, reset to fives at 90% of your last good five and keep a third back-off set. If six weeks after a reset the lift still hasn't passed its old top set, it's time to review that lift's plan.
+
+**Easy weeks.** Top sets don't reset as often as the novice ladder did, so take a light week at least every sixth week. A light week on top sets is 2×5 at 80% for each lift. A floor week keeps the top set alone on its heavy day.
+
+**When time runs short,** the press stays. The power cleans or rows are the first work to go on a long day.
+
+**Checking your max.** The plate goals are single reps, and training is in fives. The app estimates each max from your hard sets of 3 to 5: the weight times (1 + (reps + reps left) ÷ 30). About every three months, check a lift by swapping its top set for one heavy single with a rep or two left. Save true max attempts for the one-year mark.
+
+**The plate goals.** In about a year, as single reps: press 135, bench 225, squat 315, deadlift 405. The longer marks are 225, 315, 405, and 495. Reaching goal bodyweight is the point to review the whole plan, since training may turn toward something else then.
+
+No trial has compared the named intermediate programs with each other. This layout rests on what research says about their parts, and on coaching practice: Starting Strength's heavy-light-medium week and Barbell Medicine's top set with back-off sets. Varying load across the week may help trained lifters a little ([Moesgaard et al.](https://pubmed.ncbi.nlm.nih.gov/35044672/)). Strength rises with how often a lift is trained, with shrinking returns ([Pelland et al.](https://sponet.de/sponet/Record/4097139?lng=en)), which is why the press shows up three times. Stopping short of failure costs little strength ([Robinson et al.](https://lida.sport-iat.de/ta/Record/4089104?lng=en)). Back-off sets after a heavy set may add to it ([Androulakis-Korakakis et al.](https://sportrxiv.org/index.php/server/preprint/download/80/119/100)). Loading by reps left works at least as well as fixed percentages ([Helms et al.](https://public-pages-files-2025.frontiersin.org/journals/physiology/articles/10.3389/fphys.2018.00247/text)). And an energy deficit holds back muscle gain more than strength gain ([Murphy and Koehler](https://portal.fis.tum.de/en/publications/energy-deficiency-impairs-resistance-training-gains-in-lean-mass-/)).
 
 ## When to deload
 

@@ -75,14 +75,20 @@ function remainingSec(plan: SessionPlan, p: SessionProgress, cuts: number): numb
   let t = p.bikeDone ? 0 : R.BIKE_WARMUP_SEC;
   const pressOrBench = plan.lifts.some((l) => l.lift === 'press' || l.lift === 'bench');
   plan.lifts.forEach((l, i) => {
+    // Step 4 (section 18): skip the pull-choice lift so the press stays.
+    if (cuts >= 4 && l.skipOnLongDay) return;
     const doneSets = p.workSetsDone[l.lift] ?? 0;
     let warmLeft = Math.max(0, l.warmups.length - (p.warmupsDone[l.lift] ?? 0));
     if (cuts >= 2 && warmLeft > 0 && hasDroppableWarmup(l)) warmLeft -= 1;
-    const setsLeft = Math.max(0, l.sets - doneSets);
-    let rest = l.restSec;
-    if (cuts >= 3 && (l.lift === 'press' || l.lift === 'bench')) rest = Math.max(rest, R.CHINS_BETWEEN_PRESS_MIN_REST_SEC);
-    const gaps = Math.max(0, doneSets > 0 ? setsLeft : setsLeft - 1);
-    t += warmLeft * R.WARMUP_SET_SEC + setsLeft * R.WORK_SET_SEC + gaps * rest;
+    // A top set's back-off sets count as work sets, with their own shorter rest.
+    const total = l.sets + (l.backoff?.sets ?? 0);
+    const setsLeft = Math.max(0, total - doneSets);
+    const floor = cuts >= 3 && (l.lift === 'press' || l.lift === 'bench') ? R.CHINS_BETWEEN_PRESS_MIN_REST_SEC : 0;
+    let rests = 0;
+    for (let j = Math.max(doneSets, 1); j < total; j++) {
+      rests += Math.max(j - 1 < l.sets ? l.restSec : (l.backoff?.restSec ?? l.restSec), floor);
+    }
+    t += warmLeft * R.WARMUP_SET_SEC + setsLeft * R.WORK_SET_SEC + rests;
     if (i > 0 && (setsLeft > 0 || warmLeft > 0)) t += R.LIFT_CHANGE_SEC;
   });
   if (plan.assist) {
@@ -116,21 +122,23 @@ export function timeGuard(
   elapsedSec: number,
   cutsApplied: number,
   program: Program,
-): { projectedMin: number; nextCut: 1 | 2 | 3 | null; nextCutText: string | null; projectedAfterNextCutMin: number | null } {
+): { projectedMin: number; nextCut: 1 | 2 | 3 | 4 | null; nextCutText: string | null; projectedAfterNextCutMin: number | null } {
   const projectedMin = (elapsedSec + remainingSec(plan, progress, cutsApplied)) / 60;
-  let nextCut: 1 | 2 | 3 | null = null;
+  let nextCut: 1 | 2 | 3 | 4 | null = null;
   if (projectedMin > program.schedule.maxSessionMinutes) {
-    for (let step = cutsApplied + 1; step <= 3; step++) {
+    for (let step = cutsApplied + 1; step <= 4; step++) {
       if (remainingSec(plan, progress, step) < remainingSec(plan, progress, step - 1)) {
-        nextCut = step as 1 | 2 | 3;
+        nextCut = step as 1 | 2 | 3 | 4;
         break;
       }
     }
   }
+  const skipped = plan.lifts.find((l) => l.skipOnLongDay);
+  const text = nextCut === 4 ? (skipped ? `Skip today's ${skipped.label.toLowerCase()}. The press stays.` : null) : nextCut ? (program.timeBudget.cutOrder[nextCut - 1] ?? null) : null;
   return {
     projectedMin,
     nextCut,
-    nextCutText: nextCut ? (program.timeBudget.cutOrder[nextCut - 1] ?? null) : null,
+    nextCutText: text,
     projectedAfterNextCutMin: nextCut ? (elapsedSec + remainingSec(plan, progress, nextCut)) / 60 : null,
   };
 }

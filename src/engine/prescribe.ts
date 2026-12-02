@@ -3,17 +3,20 @@
 import { addAssistance, targetRepsFor } from './assist';
 import { heavyWarmupWeight, normalAt, pctWeight, resolveFoodLever } from './barbell';
 import type { CalibratedLift } from './calibration';
-import { lightOrFloorWeekSince, weekTypeOn } from './calendar';
+import { insideBreak, lightOrFloorWeekSince, weekTypeOn } from './calendar';
 import { conditioningPlan } from './conditioning';
 import { addDays, daysBetween, programWeek, weekStart } from './dates';
+import { estimatedMax } from './goals';
 import type {
   AssistBlockPlan,
   AssistMovementPlan,
+  BackoffPlan,
   CalibrationPlan,
   LiftPlan,
   MissedBand,
   PausedLiftPlan,
   SessionPlan,
+  SinglePlan,
   WaitingLiftPlan,
 } from './planTypes';
 import { formatLb, inventoryFrom, platesPerSide, progressionWeight, type Inventory } from './plates';
@@ -32,6 +35,7 @@ import { applyMissedTraining, applyOwnGap, lastSession } from './replay';
 import { lastSessionDay } from './schedule';
 import { cloneAssist, cloneLifts, latestBodyweight, type EngineState } from './state';
 import { projectedSessionMin, restDefaultSec } from './time';
+import { backoffSets, isMainLift, nextRotationDay, topIncrement } from './topsets';
 import type {
   AssistLiftId,
   AssistState,
@@ -42,6 +46,7 @@ import type {
   LocalDate,
   NextPrescription,
   PrescriptionKind,
+  RotationDay,
   WeekType,
   Workout,
 } from './types';
@@ -90,7 +95,47 @@ function heavyDeadliftThisWeek(st: EngineState, date: LocalDate): boolean {
   );
 }
 
+/** What a lift does on a rotation day (section 18). Null outside the rotation. */
+export type Role = 'heavy' | 'light' | 'medium';
+
+/** Section 18's rotation: Day 1 squat and bench, Day 2 press and deadlift, Day 3 the medium day. */
+function rotationSlots(
+  st: EngineState,
+  lifts: Record<BarbellLiftId, LiftState>,
+  workout: Workout,
+  day: RotationDay,
+): { slot: number; lift: BarbellLiftId; role: Role }[] {
+  const pull = st.settings.pullChoice;
+  const out: { lift: BarbellLiftId; role: Role }[] = [];
+  out.push({ lift: 'squat', role: day === 1 ? 'heavy' : day === 2 ? 'light' : 'medium' });
+  if (lifts.press.top || lifts.bench.top) {
+    if (day === 2) out.push({ lift: 'press', role: 'heavy' });
+    else {
+      out.push({ lift: 'bench', role: day === 1 ? 'heavy' : 'medium' });
+      // The press's lighter days come before the pull, so a long day never costs him the press.
+      if (lifts.press.top) out.push({ lift: 'press', role: day === 1 ? 'light' : 'medium' });
+    }
+  } else {
+    // Neither has moved: slot 2 keeps alternating, as Workouts A and B did.
+    out.push({ lift: workout === 'A' ? 'press' : 'bench', role: 'heavy' });
+  }
+  out.push({ lift: day === 2 ? 'deadlift' : pull, role: 'heavy' });
+  return out.map((x, i) => ({ slot: i + 1, ...x }));
+}
+
 export function slotLifts(
+  st: EngineState,
+  lifts: Record<BarbellLiftId, LiftState>,
+  date: LocalDate,
+  workout: Workout,
+  weekType: WeekType,
+  day: RotationDay | null = null,
+): { slot: number; lift: BarbellLiftId; role: Role | null }[] {
+  if (day !== null) return rotationSlots(st, lifts, workout, day);
+  return alternatingSlots(st, lifts, date, workout, weekType).map((x) => ({ ...x, role: null }));
+}
+
+function alternatingSlots(
   st: EngineState,
   lifts: Record<BarbellLiftId, LiftState>,
   date: LocalDate,
@@ -187,6 +232,18 @@ function stageLabel(s: LiftState, weight: number, sets: number, reps: number): s
   }
 }
 
+/** Today's top set: the weight due, less a step after a short night, or a repeat after an easy week (section 18). */
+function topSetWeight(st: EngineState, s: LiftState, date: LocalDate, opts: PrescribeOptions, inv: Inventory): number {
+  const t = s.top!;
+  if (t.basis.steps === 0) return t.weight;
+  if (s.lastHeavyDate !== null && lightOrFloorWeekSince(st, s.lastHeavyDate, date)) return t.basis.from;
+  if (opts.checkIns?.lastNightUnder6) {
+    const steps = t.basis.steps - 1;
+    return steps === 0 ? t.basis.from : progressionWeight(t.basis.from, steps * topIncrement(s.lift), inv).weight;
+  }
+  return t.weight;
+}
+
 function buildLiftPlan(
   st: EngineState,
   s: LiftState,
@@ -195,6 +252,7 @@ function buildLiftPlan(
   weekType: WeekType,
   opts: PrescribeOptions,
   returning: boolean,
+  role: Role | null = null,
 ): LiftPlan {
   const program = st.program;
   const settings = st.settings;
@@ -211,6 +269,12 @@ function buildLiftPlan(
   let reps = n.reps;
   let scheme: 'normal' | 'short' = 'normal';
   let calibration: CalibrationPlan | null = null;
+  let backoff: BackoffPlan | null = null;
+  let single: SinglePlan | null = null;
+  let stageNote: string | null = null;
+  let restFrom: LiftState['lastEffort'] = s.lastEffort;
+  const top = isMainLift(lift) ? s.top : null;
+  const heavyDay = role === null || role === 'heavy';
 
   if (returning) {
     kind = 'painReturn';
@@ -235,6 +299,75 @@ function buildLiftPlan(
       buttons: [...c.buttons],
       workSets: n.sets,
     };
+  } else if (top && weekType === 'floor') {
+    // Section 18: the top set alone on its heavy day, and 2×5 at 80% on the others.
+    kind = 'floor';
+    weight = heavyDay ? base : pctWeight(ctx, base, READINGS.TOP_SET_EASY_FRACTION, lift);
+    sets = heavyDay ? 1 : 2;
+    reps = 5;
+  } else if (top && weekType === 'light') {
+    kind = 'lightWeek';
+    weight = pctWeight(ctx, base, READINGS.TOP_SET_EASY_FRACTION, lift);
+    sets = lift === 'deadlift' ? 1 : 2;
+    reps = 5;
+  } else if (top && heavyDay) {
+    kind = 'top';
+    weight = topSetWeight(st, s, date, opts, inv);
+    sets = 1;
+    reps = top.reps;
+    if (s.jumpNote && weight === top.weight && top.basis.steps > 0) notes.push(s.jumpNote);
+    notes.push(`Top set of ${reps}: aim to finish with a rep or two left.`);
+    if (top.reps === 3) stageNote = 'Triples after a stall on fives';
+    const fraction = READINGS.TOP_SET_BACKOFF_FRACTION;
+    const bw = pctWeight(ctx, weight, fraction, lift);
+    backoff = {
+      weight: bw,
+      sets: backoffSets(s, insideBreak(program, date) !== null),
+      reps: top.reps,
+      plates: platesPerSide(bw, inv) ?? [],
+      restSec: READINGS.TOP_SET_BACKOFF_REST_SEC,
+      fraction,
+    };
+    const est = estimatedMax(s.history);
+    if (est) {
+      const sw = pctWeight(ctx, est.estimate, READINGS.HEAVY_SINGLE_FRACTION, lift);
+      const dueOn = addDays(top.lastSingleOn ?? top.since, READINGS.MAX_CHECK_EVERY_DAYS);
+      single = {
+        weight: sw,
+        plates: platesPerSide(sw, inv) ?? [],
+        warmups: warmupSets(lift, sw, settings.barLb, program).map((w) => ({ ...w, plates: platesPerSide(w.weight, inv) ?? [] })),
+        due: date >= dueOn,
+        dueOn,
+      };
+    }
+  } else if (top && lift === 'squat' && role === 'light') {
+    const ld = program.lightSquatDay;
+    kind = 'lightDay';
+    weight = pctWeight(ctx, top.ref, ld.fractionOfMostRecentHeavySquat, 'squat');
+    sets = ld.sets;
+    reps = ld.reps;
+    restFrom = 'rir3to4';
+  } else if (top) {
+    // The lighter days: no rating and no progression.
+    kind = 'medium';
+    restFrom = 'rir3to4';
+    if (lift === 'squat') {
+      weight = top.ref;
+      sets = READINGS.SQUAT_MEDIUM.sets;
+      reps = READINGS.SQUAT_MEDIUM.reps;
+      notes.push('Medium day: triples at your last top-set weight. They should feel easy.');
+    } else if (lift === 'bench') {
+      const v = READINGS.BENCH_VOLUME;
+      weight = pctWeight(ctx, top.ref, v.fraction, lift);
+      sets = v.sets;
+      reps = v.reps;
+      notes.push(`Lighter day: ${Math.round(v.fraction * 100)}% of your last top set.`);
+      cues.push('Pause each rep on the chest for a one-count.');
+    } else {
+      const f = role === 'light' ? READINGS.PRESS_LIGHT_FRACTION : READINGS.PRESS_MEDIUM_FRACTION;
+      weight = pctWeight(ctx, top.ref, f, lift);
+      notes.push(`Lighter day: ${Math.round(f * 100)}% of your last top set. It should feel easy.`);
+    }
   } else if (weekType === 'floor') {
     const r = reducedScheme(program, lift, 'floorWeek');
     kind = 'floor';
@@ -254,7 +387,7 @@ function buildLiftPlan(
     weight = prefill.weight;
     sets = prefill.sets;
     reps = prefill.reps;
-  } else if (lift === 'squat' && isLightSquatDay(st, s, date)) {
+  } else if (lift === 'squat' && (role === null ? isLightSquatDay(st, s, date) : role === 'light' && lightSquatOn(s, date))) {
     const ld = program.lightSquatDay;
     kind = 'lightDay';
     weight = pctWeight(ctx, s.lastHeavyWeight ?? base, ld.fractionOfMostRecentHeavySquat, 'squat');
@@ -292,14 +425,22 @@ function buildLiftPlan(
     warmups,
     stage: s.stage,
     round: s.round,
-    stageLabel: kind === 'heavy' || kind === 'graduated' ? stageLabel(s, weight, sets, reps) : null,
-    restSec: restDefaultSec(kind === 'heavy' ? s.lastEffort : s.lastEffort ?? null, { shortSets: scheme === 'short' }, program),
+    stageLabel: kind === 'top' ? stageNote : kind === 'heavy' || kind === 'graduated' ? stageLabel(s, weight, sets, reps) : null,
+    restSec: restDefaultSec(restFrom ?? null, { shortSets: scheme === 'short' }, program),
     shortSets: scheme === 'short',
     cues,
     notes,
-    layoffHeavyWeight: kind === 'heavy' ? heavyWarmupWeight(s, ctx) : null,
+    layoffHeavyWeight: kind === 'heavy' || kind === 'top' ? heavyWarmupWeight(s, ctx) : null,
     calibration,
+    backoff,
+    single,
+    skipOnLongDay: false,
   };
+}
+
+/** In the rotation, a novice squat's Day 2 is light once section 6 has switched the light day on. */
+function lightSquatOn(s: LiftState, date: LocalDate): boolean {
+  return s.smallJumpReachedOn !== null && date > s.smallJumpReachedOn && s.stage !== 'GRADUATED';
 }
 
 /**
@@ -395,11 +536,15 @@ export function buildSessionPlan(st: EngineState, date: LocalDate, opts: Prescri
   for (const lift of opts.checkIns?.jointPain ?? []) lifts[lift] = { ...lifts[lift], pain: 'paused' };
 
   // Steps 4 to 6: prescriptions, slot changes, rounding, plates, and warm-ups.
-  const workout = nextWorkout(st);
+  // Section 18: once a main lift is on top sets, the three-day rotation sets the slots. The stored
+  // letter keeps alternating until the press and bench press have moved, then follows the day.
+  const rotationDay = nextRotationDay(st, lifts);
+  const upperMoved = lifts.press.top !== null || lifts.bench.top !== null;
+  const workout: Workout = rotationDay !== null && upperMoved ? (rotationDay === 2 ? 'A' : 'B') : nextWorkout(st);
   const planned: LiftPlan[] = [];
   const paused: PausedLiftPlan[] = [];
   const waiting: WaitingLiftPlan[] = [];
-  for (const { slot, lift } of slotLifts(st, lifts, date, workout, weekType)) {
+  for (const { slot, lift, role } of slotLifts(st, lifts, date, workout, weekType, rotationDay)) {
     const s = lifts[lift];
     if (READINGS.CALIBRATION_WAITS_FOR_NORMAL_WEEK && weekType !== 'normal' && s.needsCalibration && CALIBRATED.has(lift)) {
       waiting.push({ slot, lift, label: liftLabel(program, lift), message: WAITS_FOR_NORMAL_WEEK });
@@ -417,7 +562,11 @@ export function buildSessionPlan(st: EngineState, date: LocalDate, opts: Prescri
       continue;
     }
     if (s.pain !== 'none') applyOwnGap(st, s, date);
-    planned.push(buildLiftPlan(st, s, slot, date, weekType, opts, s.pain !== 'none'));
+    planned.push(buildLiftPlan(st, s, slot, date, weekType, opts, s.pain !== 'none', role));
+  }
+  // Section 14's fourth cut: with a moved press in the session, the pull-choice lift is the one to skip.
+  if (rotationDay !== null && lifts.press.top && planned.some((l) => l.lift === 'press')) {
+    for (const l of planned) if (l.lift === settings.pullChoice) l.skipOnLongDay = true;
   }
 
   let assistBlock: AssistBlockPlan | null = null;
@@ -461,6 +610,7 @@ export function buildSessionPlan(st: EngineState, date: LocalDate, opts: Prescri
   const plan: SessionPlan = {
     date,
     workout,
+    rotationDay,
     weekType,
     programWeek: pw,
     daysAway,

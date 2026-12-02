@@ -14,7 +14,7 @@ import {
 } from '../../../engine';
 import { alertNow } from '../../alerts';
 import { nowIso } from '../../clock';
-import { wallTime } from '../../format';
+import { sessionName, wallTime } from '../../format';
 import { useNow } from '../../hooks';
 import { progressOf, sessionPlan, toLiftingEvent, type LiftingDraft } from '../../session/lifting';
 import { useApp } from '../../store';
@@ -46,7 +46,11 @@ export function LiftingSession(props: { initial: LiftingDraft; onClose: () => vo
     setD(next);
     repo.saveDraft('lifting', next).catch(() => setProblem(DRAFT_NOT_SAVED));
   };
-  const planKey = JSON.stringify([d.date, d.answers, d.jointPainLifts, d.painAnswers, d.equipmentDown]);
+  // A lift switched to a heavy single changes the plan too (RULES.md section 18).
+  const singles = Object.values(d.lifts)
+    .filter((l) => l?.single)
+    .map((l) => l!.lift);
+  const planKey = JSON.stringify([d.date, d.answers, d.jointPainLifts, d.painAnswers, d.equipmentDown, singles]);
   const frozen = useRef<SessionPlan | null>(null);
   const live = useMemo(() => sessionPlan(input, d), [input, planKey]);
   // Once the session is logged, the log includes it: keep showing the plan it ran.
@@ -96,7 +100,7 @@ export function LiftingSession(props: { initial: LiftingDraft; onClose: () => vo
   const sub =
     guard && d.startedAt
       ? `Done about ${wallTime(Date.parse(d.startedAt) + guard.projectedMin * 60_000)} · ${Math.round(guard.projectedMin)} min`
-      : `Workout ${plan.workout}`;
+      : sessionName(plan);
 
   return (
     <div class="session" role="dialog" aria-modal="true" aria-label="Lifting session">

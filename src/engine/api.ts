@@ -3,6 +3,7 @@
 import { sickOn } from './calendar';
 import { conditioningPlan } from './conditioning';
 import { programWeek, weekStart } from './dates';
+import { estimatesFor, type StrengthEstimate } from './goals';
 import { findNextLiftingDate, findYesterdayMove, planForDate, summarizeWeek } from './plan';
 import type { ConditioningPlan, DayPlan, SessionPlan, WeekSummary, YesterdayMove } from './planTypes';
 import { inventoryFrom, loadableBetween } from './plates';
@@ -17,6 +18,7 @@ import type {
   EquipmentDown,
   LiftState,
   LocalDate,
+  MainLiftId,
   Settings,
   Suggestion,
 } from './types';
@@ -65,6 +67,17 @@ export function liftStates(input: EngineInput): Record<BarbellLiftId, LiftStateV
       ];
     }),
   ) as Record<BarbellLiftId, LiftStateView>;
+}
+
+/** Each main lift's estimated max against its plate goals (RULES.md section 18). */
+export function strengthEstimates(input: EngineInput): Record<MainLiftId, StrengthEstimate> {
+  const st = replay(input, input.today);
+  return estimatesFor({
+    squat: st.lifts.squat.history,
+    press: st.lifts.press.history,
+    bench: st.lifts.bench.history,
+    deadlift: st.lifts.deadlift.history,
+  });
 }
 
 export function assistStates(input: EngineInput): Record<AssistLiftId, AssistState> {

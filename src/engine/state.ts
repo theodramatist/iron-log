@@ -12,6 +12,7 @@ import type {
   LocalDate,
   Program,
   PullChoice,
+  RotationDay,
   Settings,
   Suggestion,
   WeekType,
@@ -22,6 +23,8 @@ export interface SessionRecord {
   event: LiftingSessionEvent;
   date: LocalDate;
   workout: Workout;
+  /** The session's day in section 18's rotation, or null before the rotation. */
+  rotationDay: RotationDay | null;
   weekType: WeekType;
   spinMinutes: number;
 }
@@ -67,6 +70,8 @@ export interface EngineState {
   flat: { askPending: boolean; halveNext: boolean };
   /** "No time today" skips, in log order (section 1). */
   skips: SkipRecord[];
+  /** The calendar week in which he last answered "Not now" to a light week (section 18's easy-week trigger). */
+  easyWeekQuiet: LocalDate | null;
 }
 
 export interface SkipRecord {
@@ -95,6 +100,7 @@ export function initialLift(program: Program, lift: BarbellLiftId): LiftState {
   return {
     lift,
     needsCalibration: lift === 'bench' || lift === 'row' || lift === 'powerClean',
+    top: null,
     lcw: null,
     next: start === undefined ? null : { weight: start, sets: n.sets, reps: n.reps, scheme: 'normal' },
     nextBasis: { kind: 'fixed' },
@@ -152,12 +158,15 @@ export function initialState(program: Program, settings: Settings): EngineState 
     suggestions: [],
     flat: { askPending: false, halveNext: false },
     skips: [],
+    easyWeekQuiet: null,
   };
 }
 
-/** Shallow copies for a prescription's working state. History arrays are shared and never mutated there. */
+/** Copies for a prescription's working state. History arrays are shared and never mutated there. */
 export function cloneLifts(lifts: Record<BarbellLiftId, LiftState>): Record<BarbellLiftId, LiftState> {
-  return Object.fromEntries(Object.entries(lifts).map(([k, v]) => [k, { ...v }])) as Record<BarbellLiftId, LiftState>;
+  return Object.fromEntries(
+    Object.entries(lifts).map(([k, v]) => [k, { ...v, top: v.top ? { ...v.top, basis: { ...v.top.basis } } : null }]),
+  ) as Record<BarbellLiftId, LiftState>;
 }
 
 export function cloneAssist(assist: Record<AssistLiftId, AssistState>): Record<AssistLiftId, AssistState> {

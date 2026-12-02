@@ -71,6 +71,10 @@ function liftLogOk(l: unknown): boolean {
   if (!isObj(p) || !isStr(p.kind) || !isNum(p.weight) || !isNum(p.sets) || !isNum(p.reps)) return false;
   if (!Array.isArray(l.sets) || !l.sets.every((s) => isObj(s) && isNum(s.weight) && isNum(s.reps))) return false;
   if (!optional(l.calibration, (c) => isObj(c) && Array.isArray(c.sets))) return false;
+  // Back-off sets after a top set (RULES.md section 18).
+  if (!optional(l.backoff, (b) => isObj(b) && isNum(b.weight) && isNum(b.reps) && Array.isArray(b.sets) && b.sets.every((s) => isObj(s) && isNum(s.weight) && isNum(s.reps)))) {
+    return false;
+  }
   return true;
 }
 
@@ -94,6 +98,7 @@ function payloadOk(e: Obj): boolean {
     case 'liftingSession':
       return (
         (e.workout === 'A' || e.workout === 'B') &&
+        optional(e.rotationDay, (d) => d === 1 || d === 2 || d === 3) &&
         isStr(e.weekType) &&
         isObj(e.checkIns) &&
         Array.isArray(e.lifts) &&

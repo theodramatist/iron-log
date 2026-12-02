@@ -16,16 +16,22 @@ import {
   assistCalibrationStep,
   assistRows,
   assistSetting,
+  backoffWeightOf,
   changeAssistSetting,
   changeableSetting,
+  lowerBackoffReps,
   missingRatings,
   missingSpare,
   newLiftingDraft,
   rampVerdict,
   sessionPlan,
+  progressOf,
   setEffort,
+  setSingle,
   setSpare,
+  setWorkWeight,
   tapAssistRow,
+  tapBackoff,
   tapSet,
   toLiftingEvent,
   toggleWarmup,
@@ -261,6 +267,77 @@ describe('Session drafts', () => {
     e = startTimer(tapSet(e, squat(), 0), 'Squat', squat().restSec, T0, 'squat');
     expect(restAfterMiss(toggleFormBroke(e, squat(), 0), squat(), PROGRAM).timer?.durationSec).toBe(300);
     expect(restAfterMiss(lowerReps(e, squat(), 0), squat(), PROGRAM).timer).toMatchObject({ durationSec: 300, startedAt: T0 });
+  });
+});
+
+describe('Top sets in the session', () => {
+  const lifting = (date: string): LiftingDraft => ({ ...newLiftingDraft(date, false), step: 'lifting', startedAt: T0 });
+
+  it('T114 the session logs the top set, its back-off sets, and the day', () => {
+    const log = buildLog()
+      .override('2026-11-03', 'press', 'lcw', 100)
+      .override('2026-11-03', 'bench', 'lcw', 150)
+      .override('2026-11-03', 'press', 'topSets', 100);
+    const input = log.input('2026-11-04');
+    let d = lifting('2026-11-04');
+    const plan = sessionPlan(input, d);
+    const bench = plan.lifts.find((l) => l.lift === 'bench')!;
+    expect(bench).toMatchObject({ kind: 'top', weight: 150, backoff: { weight: 135, sets: 2 } });
+
+    // The rating is asked after the top set, before the back-off sets.
+    d = tapSet(d, bench, 0);
+    expect(wantsRating(bench, d.lifts.bench!)).toBe(true);
+    expect(missingRatings(plan, d).map((l) => l.lift)).toEqual(['bench']);
+    d = setEffort(d, bench, 'rir1to2');
+    expect(progressOf(plan, d).workSetsDone.bench).toBe(1);
+    d = lowerBackoffReps(tapBackoff(d, bench, 0), bench, 1);
+    expect(progressOf(plan, d).workSetsDone.bench).toBe(3);
+
+    const ev = toLiftingEvent(plan, d);
+    expect(ev).toMatchObject({ rotationDay: 1, workout: 'B' });
+    expect(ev.lifts.find((l) => l.lift === 'bench')).toMatchObject({
+      prescription: { kind: 'top', weight: 150, sets: 1, reps: 5 },
+      sets: [{ weight: 150, reps: 5 }],
+      effort: 'rir1to2',
+      backoff: { weight: 135, reps: 5, sets: [{ weight: 135, reps: 5 }, { weight: 135, reps: 4 }] },
+    });
+    // A short back-off set changes nothing: the top set earned its step.
+    push(log, ev);
+    expect(log.state('bench')?.top).toMatchObject({ weight: 152.5, strikes: 0 });
+
+    // A changed top set takes its back-off sets with it.
+    const lighter = setWorkWeight(lifting('2026-11-04'), bench, 145, 130);
+    expect(backoffWeightOf(bench, lighter.lifts.bench!)).toBe(130);
+    expect(backoffWeightOf(bench, setWorkWeight(lighter, bench, null).lifts.bench!)).toBe(135);
+  });
+
+  it("T121 a heavy single takes the top set's place", () => {
+    const log = buildLog()
+      .lift('2026-11-04', { squat: made('grind', 175) })
+      .lift('2026-11-06', { squat: made('rir1to2', 182.5) })
+      .override('2026-11-07', 'squat', 'topSets', 182.5);
+    const input = log.input('2026-11-09');
+    let d = lifting('2026-11-09');
+    const top = sessionPlan(input, d).lifts.find((l) => l.lift === 'squat')!;
+    expect(top).toMatchObject({ kind: 'top', weight: 182.5, single: { weight: 202.5 } });
+
+    d = setSingle(d, top, true);
+    const plan = sessionPlan(input, d);
+    const one = plan.lifts.find((l) => l.lift === 'squat')!;
+    expect(one).toMatchObject({ kind: 'single', weight: 202.5, sets: 1, reps: 1, backoff: { weight: 162.5, sets: 2, reps: 5 } });
+    d = setEffort(tapSet(d, one, 0), one, 'rir1to2');
+    expect(toLiftingEvent(plan, d).lifts.find((l) => l.lift === 'squat')).toMatchObject({
+      prescription: { kind: 'single', weight: 202.5, sets: 1, reps: 1 },
+      sets: [{ weight: 202.5, reps: 1 }],
+      effort: 'rir1to2',
+    });
+    push(log, toLiftingEvent(plan, d));
+    expect(log.state('squat')?.top).toMatchObject({ weight: 182.5, lastSingleOn: '2026-11-09' });
+
+    // Switching back starts the card fresh as a top set.
+    const back = setSingle(d, one, false);
+    expect(back.lifts.squat).toBeUndefined();
+    expect(sessionPlan(input, back).lifts.find((l) => l.lift === 'squat')).toMatchObject({ kind: 'top', weight: 182.5 });
   });
 });
 

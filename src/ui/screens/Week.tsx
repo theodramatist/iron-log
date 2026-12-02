@@ -4,7 +4,7 @@
 
 import { useMemo, useState } from 'preact/hooks';
 import { addDays, programWeek, weekStart, weekSummary, type DayPlan, type LocalDate } from '../../engine';
-import { shortDate, weekRange, weekdayShort } from '../format';
+import { sessionName, shortDate, weekRange, weekdayShort } from '../format';
 import { useApp } from '../store';
 import { SessionDetail, type LoggedSession } from './history/SessionDetail';
 
@@ -93,7 +93,7 @@ function DayCard(props: { day: DayPlan; today: LocalDate; stopped: LoggedSession
       ))}
       {planned && d.kind === 'lifting' && (
         <ul class="lines">
-          <li class="muted">Workout {d.workout}</li>
+          <li class="muted">{sessionName(d)}</li>
           {d.projected ? (
             <li class="small muted">Weights are set by the session before it.</li>
           ) : (
@@ -119,7 +119,7 @@ function DayCard(props: { day: DayPlan; today: LocalDate; stopped: LoggedSession
 function loggedTitle(e: LoggedSession): string {
   if (e.stopped) return 'Stopped session';
   if (e.type === 'conditioningSession' && e.extra) return 'Extra minutes';
-  return e.type === 'liftingSession' ? `Workout ${e.workout}` : 'Conditioning';
+  return e.type === 'liftingSession' ? sessionName(e) : 'Conditioning';
 }
 
 function loggedLine(e: LoggedSession): string {

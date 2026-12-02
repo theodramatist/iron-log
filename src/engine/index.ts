@@ -40,6 +40,8 @@ export { spreadReps } from './assist';
 export { restDefaultSec, timerRemainingSec, timeGuard, type SessionProgress, type TimerState } from './time';
 export { buildSetupEvents, type SetupAnswers } from './setup';
 export { sortEvents } from './replay';
+export { MAIN_LIFTS, isMainLift, partnerOf } from './topsets';
+export { type StrengthEstimate } from './goals';
 export {
   assistStates,
   bodyweightHistory,
@@ -52,6 +54,7 @@ export {
   planFor,
   prescribe,
   programState,
+  strengthEstimates,
   triggers,
   weekSummary,
   yesterdayMove,

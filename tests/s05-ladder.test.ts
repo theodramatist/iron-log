@@ -91,9 +91,13 @@ describe('§5 Stall ladder', () => {
     const grad = kinds(log, 'graduation');
     expect(grad).toHaveLength(1);
     expect(grad[0]?.message).toBe(
-      "The novice run is over for the squat. Hold it at its last completed weight and sets until you pick its next program, such as Starting Strength's Texas Method or a Barbell Medicine template.",
+      'The novice run is over for the squat. It moves to top sets: one heavy set a week, rated the same way, then lighter back-off sets.',
     );
-    expect(log.liftPlan('2027-03-08', 'squat')).toMatchObject({ kind: 'graduated', weight: 240, sets: 3, reps: 5 });
+    // Section 18: top sets from its last completed weight, on Day 1 of the rotation.
+    expect(log.state('squat')?.top).toMatchObject({ reps: 5, weight: 240, lastFive: 240 });
+    expect(log.plan('2027-03-08').rotationDay).toBe(1);
+    // 2027-03-08 is inside a maintenance break, which adds a back-off set.
+    expect(log.liftPlan('2027-03-08', 'squat')).toMatchObject({ kind: 'top', weight: 240, sets: 1, reps: 5, backoff: { weight: 215, sets: 3, reps: 5 } });
 
     log.lift('2027-03-08', { press: madeAt(100, 'rir1to2') });
     expect(log.state('press')?.next?.weight).toBe(102.5);

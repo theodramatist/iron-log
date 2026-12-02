@@ -12,13 +12,27 @@ import {
   type Outcome,
 } from './barbell';
 import { calibrationOutcome, type CalibratedLift } from './calibration';
-import { weekTypeOn } from './calendar';
+import { insideBreak, weekKind, weekTypeOn } from './calendar';
 import { advanceCond, condLayoff } from './conditioning';
 import { addDays, daysBetween, weekStart } from './dates';
 import { inventoryFrom } from './plates';
 import { BARBELL_LIFTS, shortScheme } from './programAccess';
 import { READINGS } from './readings';
 import { defaultSettings, initialState, type EngineState } from './state';
+import {
+  EASY_WEEK_REASON,
+  MAIN_LIFTS,
+  TOP_SET_REVIEW_MESSAGE,
+  applyTopResult,
+  dropTopSet,
+  enterTopSets,
+  isMainLift,
+  movePartner,
+  partnerOf,
+  setTopWeight,
+  topSetsMessage,
+  topSetsSince,
+} from './topsets';
 import type {
   AgeBracket,
   AnyEvent,
@@ -98,6 +112,8 @@ function pruneSuggestions(st: EngineState): void {
         return l.pendingFoodLever !== null;
       case 'graduation':
         return l.stage === 'GRADUATED';
+      case 'topSetReview':
+        return l.top !== null;
       case 'earlyStall':
         return (
           !READINGS.EARLY_STALL_NOTE_ENDS_WITH_STALL ||
@@ -280,6 +296,8 @@ export function applyEvent(st: EngineState, ev: AnyEvent): void {
     }
     case 'suggestionDismissed':
       st.suggestions = st.suggestions.filter((s) => !(s.kind === ev.suggestion && (!ev.lift || s.lift === ev.lift)));
+      // Section 18: "Not now" quiets the easy-week trigger for the rest of that calendar week.
+      if (ev.suggestion === 'lightWeek') st.easyWeekQuiet = weekStart(ev.date);
       return;
     case 'override':
       return applyOverride(st, ev);
@@ -312,39 +330,63 @@ function applyOverride(st: EngineState, ev: OverrideEvent): void {
   const s = st.lifts[ev.lift];
   switch (ev.field) {
     case 'next':
-      s.overrideNext = { weight: ev.value, sets: ev.sets, reps: ev.reps, reason: ev.reason };
+      // Section 18: for a lift on top sets, the override is the next top set's weight.
+      if (s.top) setTopWeight(s, ev.value);
+      else s.overrideNext = { weight: ev.value, sets: ev.sets, reps: ev.reps, reason: ev.reason };
       return;
     case 'lcw':
       s.lcw = ev.value;
       s.next = normalAt(st.program, s.lift, ev.value);
       s.nextBasis = { kind: 'fixed' };
       s.needsCalibration = false;
+      if (s.top) dropTopSet(s);
       return;
-    case 'restart':
-      Object.assign(s, {
-        stage: 'NORMAL',
-        round: 0,
-        lcw: ev.value,
-        next: normalAt(st.program, s.lift, ev.value),
-        nextBasis: { kind: 'fixed' },
-        hasMissed: false,
-        hasBeenNotCrisp: false,
-        resetCount: 0,
-        lastResetFrom: null,
-        lastResetDate: null,
-        holdUntil: null,
-        foodLeverRound: false,
-        pendingFoodLever: null,
-        lastCompleted: null,
-        preLayoffLcw: null,
-        overrideNext: null,
-        smallJumpCount: 0,
-        smallJumpReachedOn: null,
-      } satisfies Partial<LiftState>);
+    case 'restart': {
+      // Section 18: the press and the bench press share days, so they leave top sets together.
+      const partner = s.top ? partnerOf(s.lift) : null;
+      restartLift(st, s, ev.value);
+      if (partner) {
+        const p = st.lifts[partner];
+        if (p.top && p.lcw !== null) {
+          const ctx = { program: st.program, inv: inventoryFrom(st.settings) };
+          restartLift(st, p, pctWeight(ctx, p.lcw, READINGS.RESTART_SUGGESTED_FRACTION, p.lift));
+        }
+      }
+      return;
+    }
+    case 'topSets':
+      if (!READINGS.TOP_SETS_AFTER_NOVICE || !isMainLift(s.lift) || s.top) return;
+      enterTopSets(s, ev.value, ev.date, st.program);
+      movePartner(st, s.lift, ev.date);
       return;
     case 'assistance':
       return;
   }
+}
+
+/** Section 17: back to a fresh novice run at `weight`, with the ladder history cleared. */
+function restartLift(st: EngineState, s: LiftState, weight: number): void {
+  Object.assign(s, {
+    stage: 'NORMAL',
+    round: 0,
+    top: null,
+    lcw: weight,
+    next: normalAt(st.program, s.lift, weight),
+    nextBasis: { kind: 'fixed' },
+    hasMissed: false,
+    hasBeenNotCrisp: false,
+    resetCount: 0,
+    lastResetFrom: null,
+    lastResetDate: null,
+    holdUntil: null,
+    foodLeverRound: false,
+    pendingFoodLever: null,
+    lastCompleted: null,
+    preLayoffLcw: null,
+    overrideNext: null,
+    smallJumpCount: 0,
+    smallJumpReachedOn: null,
+  } satisfies Partial<LiftState>);
 }
 
 // ------------------------------------------------------------ lifting
@@ -368,7 +410,15 @@ function processLiftingSession(st: EngineState, ev: LiftingSessionEvent): void {
   for (const log of ev.lifts) processLiftLog(st, ev, log);
   processAssist(st, ev);
 
-  st.sessions.push({ event: ev, date, workout: ev.workout, weekType: ev.weekType, spinMinutes: ev.spinMinutes ?? 0 });
+  st.sessions.push({
+    event: ev,
+    date,
+    workout: ev.workout,
+    rotationDay: ev.rotationDay ?? null,
+    weekType: ev.weekType,
+    spinMinutes: ev.spinMinutes ?? 0,
+  });
+  checkTopSetReviews(st, date);
 
   if (st.flat.askPending) {
     st.flat.askPending = false;
@@ -422,15 +472,15 @@ function processLiftLog(st: EngineState, ev: LiftingSessionEvent, log: LiftLog):
     s.pain = 'paused';
     // Section 0: the lift ran its normal prescription, so this was its last heavy
     // session for the return rule in section 11, though it moves no progression.
-    if (READINGS.PAIN_STOP_COUNTS_AS_LAST_HEAVY && (kind === 'heavy' || kind === 'calibration') && log.sets.some((x) => !x.skipped)) {
+    if (READINGS.PAIN_STOP_COUNTS_AS_LAST_HEAVY && (kind === 'heavy' || kind === 'calibration' || kind === 'top') && log.sets.some((x) => !x.skipped)) {
       s.lastHeavyDate = date;
     }
     record('painStop', workWeight(log));
     return;
   }
 
-  // Light days, light weeks, and floor weeks move nothing.
-  if (kind === 'lightDay' || kind === 'lightWeek' || kind === 'floor') {
+  // Light days, light weeks, floor weeks, and a top-set lift's lighter days move nothing.
+  if (kind === 'lightDay' || kind === 'lightWeek' || kind === 'floor' || kind === 'medium') {
     record(evaluate(log), workWeight(log));
     return;
   }
@@ -441,14 +491,31 @@ function processLiftLog(st: EngineState, ev: LiftingSessionEvent, log: LiftLog):
     s.lcw = pctWeight(ctx, s.preLayoffLcw, band.ifLastWarmupHeavyFractionOfPreLayoffLcw, s.lift);
     s.next = normalAt(st.program, s.lift, s.lcw);
     s.preLayoffLcw = null;
+    if (s.top) dropTopSet(s);
   }
   // The question comes once, at the lift's first heavy session back, whatever the
   // answer. A lift that wasn't reached is asked at its next one.
-  if (kind === 'heavy' && s.preLayoffLcw !== null && (log.layoffWarmupHeavy !== undefined || log.sets.some((x) => !x.skipped))) {
+  if ((kind === 'heavy' || kind === 'top') && s.preLayoffLcw !== null && (log.layoffWarmupHeavy !== undefined || log.sets.some((x) => !x.skipped))) {
     s.preLayoffLcw = null;
   }
 
   const outcome = evaluate(log);
+
+  // Section 18: a lift on top sets.
+  if (s.top) {
+    const W = workWeight(log);
+    if (kind === 'single') {
+      // A heavy single checks the estimate and changes no weight, strike, or ref.
+      if (outcome === 'made') {
+        s.top.lastSingleOn = date;
+        s.lastHeavyDate = date;
+      }
+    } else if (kind === 'top' && outcome !== 'incomplete') {
+      applyTopResult(s, outcome, W, log.effort ?? null, ctx);
+    }
+    record(outcome, W);
+    return;
+  }
 
   if (kind === 'graduated' || s.stage === 'GRADUATED') {
     if (outcome === 'made') {
@@ -489,7 +556,27 @@ function processLiftLog(st: EngineState, ev: LiftingSessionEvent, log: LiftLog):
     return;
   }
   applyHeavyResult(s, outcome, W, log.effort ?? null, schemeOf(st, log), ctx);
+  if (s.top) {
+    // Section 18: the lift just finished its novice ladder. Its partner moves with it.
+    const partner = movePartner(st, s.lift, date);
+    addSuggestion(st, { kind: 'graduation', since: date, lift: s.lift, message: topSetsMessage(st.program, s.lift, partner) });
+  }
   record(outcome, W);
+}
+
+/** Section 18: six weeks after a reset with no five above the old top set, say so once. */
+function checkTopSetReviews(st: EngineState, date: LocalDate): void {
+  for (const lift of MAIN_LIFTS) {
+    const t = st.lifts[lift].top;
+    if (!t?.review || date <= t.review.by) continue;
+    t.review = null;
+    addSuggestion(st, {
+      kind: 'topSetReview',
+      since: date,
+      lift,
+      message: TOP_SET_REVIEW_MESSAGE.replace('{lift}', st.program.lifts[lift].label.toLowerCase()),
+    });
+  }
 }
 
 function processAssist(st: EngineState, ev: LiftingSessionEvent): void {
@@ -552,8 +639,28 @@ export function liftsOnLadder(st: EngineState, date: LocalDate): string[] {
   return BARBELL_LIFTS.filter((l) => {
     const s = st.lifts[l];
     if (stages.includes(s.stage)) return true;
+    // Section 18: a lift on top sets counts for the same days after a stall.
+    if (s.top) return s.top.stalledOn !== null && daysBetween(s.top.stalledOn, date) <= days;
     return s.lastResetDate !== null && daysBetween(s.lastResetDate, date) <= days;
   });
+}
+
+/**
+ * Section 18's easy-week trigger: calendar weeks in a row, ending with
+ * `date`'s, that each had a lifting session and weren't light or floor weeks,
+ * counted from the week the first lift moved to top sets.
+ */
+export function weeksWithoutEasyWeek(st: EngineState, date: LocalDate): number {
+  const since = topSetsSince(st);
+  if (since === null) return 0;
+  const first = weekStart(since);
+  const withSession = new Set(st.sessions.map((r) => weekStart(r.date)));
+  let n = 0;
+  for (let ws = weekStart(date); ws >= first; ws = addDays(ws, -7)) {
+    if (weekKind(st, ws) !== 'normal' || !withSession.has(ws)) break;
+    n += 1;
+  }
+  return n;
 }
 
 /** Checked after every lifting session and when the user declares something. */
@@ -565,6 +672,13 @@ function evaluateLightWeek(st: EngineState, date: LocalDate): void {
   if (st.streaks.warmupsHeavy >= 2) reasons.push(t[2]!);
   if (st.overloadPending) reasons.push(t[3]!);
   st.overloadPending = false;
+  if (
+    weeksWithoutEasyWeek(st, date) >= READINGS.EASY_WEEK_AFTER_WEEKS &&
+    !insideBreak(st.program, date) &&
+    st.easyWeekQuiet !== weekStart(date)
+  ) {
+    reasons.push(EASY_WEEK_REASON);
+  }
   if (reasons.length === 0) return;
   const nextWeek = addDays(weekStart(date), 7);
   if (weekTypeOn(st, date) !== 'normal' || weekTypeOn(st, nextWeek) !== 'normal') return;

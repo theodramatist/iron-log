@@ -24,7 +24,7 @@ import { backupReminderDue, exportBackup } from '../backups';
 import { useUpdateReady } from '../update';
 import { nowIso } from '../clock';
 import { Choice, Confirm, Sheet, YesNo } from '../components';
-import { longDate, shortDate, weekdayLong, weekdayShort } from '../format';
+import { longDate, sessionName, shortDate, weekdayLong, weekdayShort } from '../format';
 import { newConditioningDraft } from '../session/conditioning';
 import { newLiftingDraft } from '../session/lifting';
 import { useApp } from '../store';
@@ -369,8 +369,8 @@ function SessionCard(props: { day: DayPlan; week: WeekSummary; movedFrom: DayPla
 function cardTitle(day: DayPlan): string {
   if (day.kind === 'sick') return 'Sick';
   if (day.status === 'skipped') return day.kind === 'lifting' ? 'Lifting skipped' : 'Conditioning skipped';
-  if (day.status === 'done') return day.loggedLifting.length > 0 ? `Workout ${day.workout ?? ''}`.trim() : 'Conditioning';
-  if (day.kind === 'lifting') return `Workout ${day.workout}`;
+  if (day.status === 'done') return day.loggedLifting.length > 0 ? sessionName(day) : 'Conditioning';
+  if (day.kind === 'lifting') return sessionName(day);
   if (day.kind === 'conditioning') return 'Conditioning';
   return 'Off';
 }
@@ -455,6 +455,7 @@ function BannerView(props: { banner: Banner }) {
         </div>
       );
     case 'graduation':
+    case 'topSetReview':
     case 'earlyStall':
       return (
         <div class="note info">
@@ -514,7 +515,7 @@ function WeekStrip(props: { days: DayPlan[]; today: LocalDate }) {
                 ? 'off'
                 : `${what}, planned`;
         const mark =
-          d.status === 'done' ? '✓' : d.status === 'off' ? '·' : d.kind === 'lifting' ? (d.workout ?? 'L') : d.kind === 'conditioning' ? 'C' : '·';
+          d.status === 'done' ? '✓' : d.status === 'off' ? '·' : d.kind === 'lifting' ? (d.rotationDay ? String(d.rotationDay) : (d.workout ?? 'L')) : d.kind === 'conditioning' ? 'C' : '·';
         const cls = ['strip-day', d.status === 'done' ? 'done' : '', d.status === 'missed' || d.status === 'skipped' ? 'missed' : '', d.date === props.today ? 'today' : '']
           .filter(Boolean)
           .join(' ');
@@ -630,7 +631,7 @@ function NoTimeToday(props: { kind: 'lifting' | 'conditioning'; onClose: () => v
           <ul class="lines">
             {after.map((d) => (
               <li key={d.date}>
-                {weekdayShort(d.date)}: {d.kind === 'lifting' ? `Workout ${d.workout ?? ''}`.trim() : 'Conditioning'}
+                {weekdayShort(d.date)}: {d.kind === 'lifting' ? sessionName(d) : 'Conditioning'}
               </li>
             ))}
           </ul>
@@ -673,7 +674,7 @@ function MoveYesterday(props: { move: YesterdayMove; onClose: () => void }) {
       <ul class="lines">
         {after.map((d) => (
           <li key={d.date}>
-            {d.date === app.today ? 'Today' : weekdayShort(d.date)}: {d.kind === 'lifting' ? `Workout ${d.workout ?? ''}`.trim() : 'Conditioning'}
+            {d.date === app.today ? 'Today' : weekdayShort(d.date)}: {d.kind === 'lifting' ? sessionName(d) : 'Conditioning'}
           </li>
         ))}
       </ul>

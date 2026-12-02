@@ -67,7 +67,7 @@ Unless a scenario gives a date, assume program week 10 or later and no maintenan
 
 **T23 · Missed short sets reset at once (§5).** Given `BRIDGE_SHORT` round 1 at 250 on the same date. When 5×3 is missed. Then the squat resets to 225.
 
-**T24 · Graduation (§5).** Given T22's reset. When the squat climbs and then misses twice at 245. Then its stage is `GRADUATED`, the graduation message shows, the squat is prefilled with its last completed weight and sets, and the other lifts keep progressing.
+**T24 · Graduation (§5).** Given T22's reset. When the squat climbs and then misses twice at 245. Then its stage is `GRADUATED`, the graduation message shows, the squat moves to top sets at its last completed weight (§18), and the other lifts keep progressing.
 
 **T25 · A second reset above the old stall (§5).** Given T22's reset. When the squat climbs to 260 and misses twice there. Then it enters `BRIDGE_SHORT`, because 260 is above 250. When both bridge rounds fail, it resets to 232.5 with `lastResetFrom` 260 and `resetCount` 2.
 
@@ -190,7 +190,7 @@ Unless a scenario gives a date, assume program week 10 or later and no maintenan
 | Fri to Fri (two missed) | 7 | `NORMAL` lifts at `lcw`, ladder lifts at their pending prescription |
 | Fri 2027-01-08 to Mon 2027-01-18 | 10 | Under 40: squat 237.5, press 95, deadlift 310. 40 and over: 225, 90, 295 |
 | 30 days | 30 | Squat at 225, with warm-ups ending at 190×2. If that warm-up felt heavy, the work sets are at 200, and `lcw` becomes 200 |
-| 75 days | 75 | Squat 150, press 60, deadlift 195. `hasMissed`, `resetCount`, and `lastResetFrom` cleared, graduated lifts back to `NORMAL`, light squat day and once-a-week deadlift off |
+| 75 days | 75 | Squat 150, press 60, deadlift 195. `hasMissed`, `resetCount`, and `lastResetFrom` cleared, graduated lifts back to `NORMAL` and off top sets, light squat day and once-a-week deadlift off |
 
 **T64 · Lifts not in the return session (§11).** Given 10 days away, under 40, a return session of Workout A, and a bench `lcw` of 180. Then the bench drops to 170 at that return, and the next B two days later uses 170 with no second drop.
 
@@ -275,3 +275,25 @@ Unless a scenario gives a date, assume program week 10 or later and no maintenan
 **T103 · Intervals stay Thursday's after a move (§8).** Given conditioning week 3 (phase 2) and Tuesday's conditioning done. When Wednesday's lifting is skipped. Then Thursday is lifting, Friday's conditioning is easy only, and the week has no intervals.
 
 **T90 · Calendar notes (§1).** The Week screen shows the notes for 2026-11-26, 2027-01-01, and 2027-02-10, and none of them changes a prescription.
+
+## After the novice run (§18)
+
+**T114 · Moving to top sets (§18).** Given a press `lcw` of 100, a bench `lcw` of 150, and a squat still on its novice run at 200. When the press is moved to top sets on Tuesday 2026-11-03. Then the bench moves with it, and Wednesday 11-04 is Day 1: squat 3×5 at 200, bench top set 1×5 at 150 with 2×5 back-off sets at 135, press 3×5 at 85, then the `pullChoice` lift. With every set made at 1–2 left, Friday is Day 2: squat, press top set 1×5 at 100 with 2×5 at 90, and the deadlift. Monday is Day 3: squat, bench 3×6 at 127.5, press 3×5 at 90, then the `pullChoice` lift. The next session is Day 1 again. When instead a press finishes its novice ladder (T24's way), the press and the bench both move at their last completed weights.
+
+**T115 · Top-set progression (§18).** Given the bench on top sets at 150. A top set made with 3–4 left makes the next 155. Made with 1–2 left, 152.5. A grind or a miss repeats 150. The press steps by 1 (100 to 101), and the squat and deadlift by 5. After a short night, a top set due 155 is 152.5, and one due 152.5 repeats 150. Back-off sets and the lighter days change nothing.
+
+**T116 · A stall, triples, then a reset (§18).** Given the bench on top sets at 150. When two top sets in a row at 150 are grinds. Then it moves to triples: 1×3 at 157.5 with 3×3 back-off sets at 140. A triple made with 1–2 left makes the next 160, and `lcw` 147.5. When two triples in a row at 160 are missed. Then it resets to fives at 135 with 3×5 back-off sets at 120, and `resets` is 1. Six weeks later with no five above 150, the review note shows.
+
+**T117 · The rotation's order (§18).** Given only the squat moved, at 200. Then sessions run Day 1, Day 2, Day 3: the squat is 1×5 at 200 with 2×5 at 180, then 2×5 at 160, then 3×3 at 200. Slot 2 keeps alternating press and bench, the deadlift is on Day 2, and the `pullChoice` lift is on Days 1 and 3. With a session missed, the next one takes the day the missed one would have had. Later planned days in the week summary show the days after it.
+
+**T118 · Light and floor weeks on top sets (§18).** Given the press and bench on top sets, with a bench `lcw` of 150 and a press `lcw` of 100, and a bench top set due 152.5. In a light week, Day 1 is bench 2×5 at 120 and press 2×5 at 80. In a floor week, Day 1 is bench 1×5 at 150 with no back-off sets and press 2×5 at 80, with no chin-and-dip block. The first bench top set after either week repeats 150.
+
+**T119 · Time away on top sets (§18).** Given the bench on top sets with a top set due 152.5 after a made 150. Seven days away, it repeats 150. Ten days away, under 40, it is 1×5 at 142.5, still on top sets. Seventy-five days away, the bench and the press are back on their novice runs at 60%, and sessions are Workouts A and B again.
+
+**T120 · An easy week at least every sixth (§18).** Given a lift on top sets from 2026-11-03, and a lifting session in each of the five weeks from 11-02 through 11-30. Then after the fifth week's session, a light week is suggested for five straight weeks without one. "Not now" quiets it for the rest of that week, and it comes back the next. A light week starts the count again. Inside a maintenance break, the suggestion waits.
+
+**T121 · Estimated max, heavy singles, and plate goals (§18).** Given squat sets of 3×5 at 175 (a grind), 177.5 (3–4 left), and 182.5 (1–2 left). Then the estimated max is 219, from 182.5 × (1 + 6 ÷ 30), and the 3–4-left set isn't counted. On a squat top-set day, the heavy single is 202.5 (93% of 219). Made with 1–2 left, it leaves the next top set unchanged and is one of the last three sets the estimate uses. A check is due 84 days after the lift moved. The squat's one-year goal is 315 and its long-term mark is 405.
+
+**T122 · A long day keeps the press (§18).** Given a Day 1 with a moved press and bench and a `pullChoice` lift, projected past 80 minutes with the first three cuts applied. Then the next cut skips the `pullChoice` lift for the day, the projection drops, and no cut touches the press.
+
+**T123 · Restarting a moved lift (§17, §18).** Given the press and the bench on top sets. When the press is restarted at 90. Then both are back on their novice runs, the bench at 90% of its `lcw`, and with no lift on top sets the next session is a Workout A or B again.

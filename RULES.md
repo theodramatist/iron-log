@@ -21,7 +21,7 @@ The engine is a pure function. Given the program constants, the settings, and th
 
 - **Default week.** Lifting Monday, Wednesday, and Friday. Conditioning Tuesday and Thursday. Saturday and Sunday are off, and no sessions are offered, except a session that "No time today" moves to the weekend (below).
 - **Swap today.** On any weekday the user can do the other kind of session instead. This is how a missed lifting day moves to the next weekday, and the conditioning it displaces is dropped, not moved.
-- **Alternation.** The next workout is the opposite of the most recent completed lifting session. The first completed session was A on 2026-11-02. Light-week and floor-week sessions count. Alternation follows completed sessions, not the calendar, so a missed or moved day never breaks it.
+- **Alternation.** The next workout is the opposite of the most recent completed lifting session. The first completed session was A on 2026-11-02. Light-week and floor-week sessions count. Alternation follows completed sessions, not the calendar, so a missed or moved day never breaks it. Once a main lift has moved to top sets, section 18's three-day rotation takes alternation's place.
 - **Rest day.** Lifting the day after a lifting session needs a confirmation: "Lifting two days in a row cuts recovery. Lift anyway?" **[app rule]**
 - **Caps.** At most 3 lifting sessions and 2 conditioning sessions in a calendar week (floor weeks: 2 lifting, 0 conditioning). The app never offers more and never suggests a session to make up for missed training or for food.
 - **Missed sessions** are skipped, not owed. The next lifting session gets the prescription the missed one would have had. Section 11 covers longer gaps.
@@ -37,6 +37,7 @@ The engine is a pure function. Given the program constants, the settings, and th
 | 3 | Deadlift 1×5 | Program weeks 1–2: deadlift 1×5. Week 3 on: `pullChoice` (row 3×5 by default, or power clean 5×3) |
 | 4 | Chin-and-dip block | Chin-and-dip block |
 
+- **After the novice run.** Once the squat, press, bench press, or deadlift has moved to top sets, section 18's rotation sets the slots instead of this table.
 - **Light squat day** (section 6) changes slot 1 on some sessions once it is on.
 - **Once-a-week deadlift** (section 6) changes slot 3 on some Workout A sessions once it is on.
 - **Chin-and-dip block.** 3 rounds of one chin set and one dip set, about 75 seconds between sets. If "split chins and dips" is on in Settings, chins run only on B days and dips only on A days, still 3 sets each.
@@ -141,10 +142,13 @@ HOLD
     missed -> step 3 (reset), with no second hold and no food-lever question
 
 GRADUATED
-  The lift stops auto-progressing. Show: "The novice run is over for the <lift>. Hold it at its
-  last completed weight and sets until you pick its next program, such as Starting Strength's
-  Texas Method or a Barbell Medicine template." The lift stays in its workout, prefilled with
-  its last completed weight and sets, and the user logs what was done. The other lifts carry on.
+  Squat, press, bench press, and deadlift: the lift moves to top sets (section 18). Show: "The
+  novice run is over for the <lift>. It moves to top sets: one heavy set a week, rated the same
+  way, then lighter back-off sets." The other lifts carry on.
+  Power cleans and rows: the lift stops auto-progressing. Show: "The novice run is over for
+  the <lift>. Hold it at its last completed weight and sets until you pick its next program, such
+  as Starting Strength's Texas Method or a Barbell Medicine template." It stays in its workout,
+  prefilled with its last completed weight and sets, and the user logs what was done.
 ```
 
 - The food lever is global. Once on, it stays on for the novice run and is never asked again. A power clean's food-lever repeat counts its next miss as the stall, so it goes straight to the reset.
@@ -160,6 +164,7 @@ GRADUATED
 - **Light squat day.** Once on, the squat is light in the second lifting session of a calendar week whenever a third lifting session can still follow it that week (a day at least two days later: Friday at the latest, or Sunday once "No time today" has moved that week's sessions **[app rule]**). In a normal week that is Wednesday. The light squat is 2×5 at `percentWeight(most recent heavy squat weight, 0.80)`, with no effort rating, no progression, and no ladder effect.
 - **Once-a-week deadlift.** It can't switch on before program week 3. If its count reaches two earlier, it switches on at the start of week 3. Once on, a Workout A runs the heavy deadlift only if no heavy deadlift has been done yet that calendar week. Otherwise slot 3 runs `pullChoice`. Workout B keeps its usual slot 3.
 - Neither applies in light weeks, which have their own loads (section 10).
+- In section 18's rotation, the light squat day is Day 2 and the deadlift is pulled on Day 2, in place of the calendar rules above.
 
 ## 7. Chins and dips
 
@@ -261,6 +266,7 @@ warmups(lift, W):
 2. "Most nights under 7 hours" at two lifting sessions in a row.
 3. "Warm-ups felt heavy" at two lifting sessions in a row.
 4. The user declares an overloaded week (the "Something came up" menu on the Today screen).
+5. Once a main lift has moved to top sets, five calendar weeks in a row with a lifting session and no light or floor week (section 18).
 
 The app suggests a light week. The user picks "Rest of this week," "Next week," or "Not now." A light week is a calendar week.
 
@@ -269,6 +275,7 @@ The app suggests a light week. The user picks "Rest of this week," "Next week," 
 - 3×5 lifts drop to 2×5, the deadlift stays 1×5, and power cleans drop to 3×3, all at `percentWeight(lcw, 0.90)`.
 - Chins and dips: section 7. Conditioning: easy minutes only at the usual target.
 - Nothing progresses or moves on the ladder. Light-day counters and assistance settings are frozen.
+- Lifts that have moved to top sets take section 18's light-week and floor-week loads.
 
 **After a light week** **[app rule]:** lifts in `NORMAL` repeat `lcw` with no jump at their first heavy session back. Lifts in `REPEAT`, `BRIDGE_SHORT`, `BRIDGE_NORMAL`, or `HOLD` resume the prescription they had.
 
@@ -299,6 +306,7 @@ At the start of each lifting session, `daysAway` = calendar days since the last 
 
 - Drops apply once, at the first session back, to every lift, including lifts not in that session.
 - From 8 days on, every lift's stage returns to `NORMAL`, except that a `GRADUATED` lift stays graduated (section 17) and only its prefilled weight drops. `hasMissed`, `resetCount`, and `lastResetFrom` are kept, except after more than 60 days, which starts a fresh novice run: those and `hasBeenNotCrisp` are cleared, `GRADUATED` lifts return to `NORMAL`, and the light squat day and once-a-week deadlift switch off. **[app rule]**
+- A lift that has moved to top sets stays moved through 60 days away and takes the drop on its `lcw` (section 18). More than 60 days returns it to the novice run with the rest.
 - Chins and dips: 6 or 7 days, repeat. 8 to 21 days, 10 lb more assistance. 22 to 60 days, 20 lb more. More than 60 days, recalibrate both as dips were calibrated on day one. Chins start that recalibration 30 lb above their old assistance, coming off the belt first, and dips start where chins do. **[app rule]** In `BODYWEIGHT` or `WEIGHTED` mode, "more assistance" means taking that much off the belt first, then adding assistance in `LOAD` mode.
 - The age bracket comes from Settings. Until it is set, use 40 and over.
 - A paused lift that returns after more than 7 days uses this table on its own, counting from its last heavy session. A session where pain stopped the lift partway counts as its last heavy session, since it ran its normal prescription (section 0). **[app rule]**
@@ -330,11 +338,11 @@ The app doesn't track food. It shows these prompts only:
 ## 14. Time budget and rest timer
 
 - **Session clock** starts at "Start session." The app projects the finish from the sets left and default rests.
-- **Over 80 minutes projected:** show the cut order, one step at a time. (1) Skip the after-lifting spin. (2) Drop one warm-up set from each remaining lift: the second empty-bar set, or for the deadlift its lowest ramp set when it has two or more. (3) Do the chin sets in the rests between press or bench sets, keeping at least 3 minutes between press or bench sets, and do the dips after the last one. Never suggest shortening squat or deadlift rests.
+- **Over 80 minutes projected:** show the cut order, one step at a time. (1) Skip the after-lifting spin. (2) Drop one warm-up set from each remaining lift: the second empty-bar set, or for the deadlift its lowest ramp set when it has two or more. (3) Do the chin sets in the rests between press or bench sets, keeping at least 3 minutes between press or bench sets, and do the dips after the last one. (4) In a rotation session with a moved press and a `pullChoice` lift, skip the `pullChoice` lift for the day (section 18). Never suggest shortening squat or deadlift rests, and never cut the press.
 - **Rest timer** starts when a work set is logged. Its default comes from the lift's effort rating at its last heavy session: light 2:00, 3–4 left 2:30, 1–2 left 3:30, grind or missed 5:00, and 2:00 with no history. Power cleans and rows: crisp 2:30 and not crisp 3:30. **[app rule]** Bridge short sets never get less than 5:00. The chin-and-dip block uses 1:15. Buttons add or take off 30 seconds.
 - **Rest from the set just done [app rule].** PROTOCOL.md ties rest to how the sets are ending, so the timer also asks how many reps were left on the set just logged. An answer sets that rest from the same table (cleans and rows: crisp or a slow rep), measured from when the set was logged, with the bridge floor still applying. A set logged short starts the missed rest. After a lift's last work set, the answer also fills in the lift's effort rating if it's still empty, and he can change it on the card. The answer changes only rest: progression still follows the rating.
 - The timer runs from timestamps, so it stays right if the phone locks or the app goes to the background.
-- **Projection estimates [app rule].** 5:00 for the bike warm-up, 1:15 per warm-up set including loading, 0:45 per work set plus its rest, 2:00 to change lifts, 0:40 per chin or dip set plus 1:15 rests, and 10:00 for the spin. The projection updates from the session clock as sets are logged. Tune the estimates against logged session times.
+- **Projection estimates [app rule].** 5:00 for the bike warm-up, 1:15 per warm-up set including loading, 0:45 per work set plus its rest (back-off sets rest 2:30), 2:00 to change lifts, 0:40 per chin or dip set plus 1:15 rests, and 10:00 for the spin. The projection updates from the session clock as sets are logged. Tune the estimates against logged session times.
 
 ## 15. What gets logged
 
@@ -362,6 +370,87 @@ At the end, for each lift in this order: pain stops, incomplete lifts, made or m
 - **Past-date entries:** replay from that date.
 - **A lift done but never logged [app rule].** Editing a logged session can add a lift that shows "Not reached," at that day's prescription, or chins and dips that have nothing logged. He corrects the sets to what he did and answers the effort rating or reps to spare, and the log replays from that day. A calibration can't be added afterward: it runs at the lift's next session.
 - **Changing `pullChoice` mid-run:** the new lift starts with calibration, and the old lift's state is kept in case he switches back.
-- **Graduated lifts** stay graduated unless the user restarts that lift in Settings (logged as an override) or a layoff of more than 60 days starts a fresh run. A restart suggests 90% of the lift's last completed weight, which he can edit, and clears that lift's ladder history. **[app rule]**
+- **Graduated lifts** stay graduated unless the user restarts that lift in Settings (logged as an override) or a layoff of more than 60 days starts a fresh run. A restart suggests 90% of the lift's last completed weight, which he can edit, and clears that lift's ladder history. A restart takes a lift out of top sets, and restarting the press or the bench press restarts both (section 18). **[app rule]**
 - **Stale bodyweight:** effective load uses the latest entry and shows its date if it is more than 14 days old.
 - **Manual overrides** of any prescription are logged as events, and the engine treats an override as that session's prescription.
+
+## 18. After the novice run
+
+The owner chose this plan on 2026-12-02 (Q32). Every rule in this section is an **[app rule]**. It gives the squat, press, bench press, and deadlift ("the main lifts") a program after section 5 graduates them. Power cleans and rows keep section 5's hold.
+
+**Moving to top sets.**
+
+- A main lift moves when section 5 would graduate it. Its stage is `GRADUATED`, and it keeps a top-set state: `reps` (5 or 3), `weight` (the next top set), `ref` (the last top set's weight in fives terms), `strikes`, `resets`, and `lastFive` (the last five-rep top set made).
+- The first top set is 5 reps at the lift's `lcw`, and `ref` and `lastFive` start there.
+- **The press and the bench press move together.** When either moves, the other moves too, whatever its stage, as long as it has an `lcw`. An open food-lever question or hold for it is dropped.
+- He can move a main lift by hand from the Lifts screen ("Move to top sets"), with the same pairing.
+- A restart (section 17) returns a moved lift to the novice run. Restarting the press or the bench press restarts both, the other at `percentWeight(lcw, 0.90)`.
+
+**The rotation.** Once any main lift has moved, sessions rotate through three days in place of Workouts A and B:
+
+| Slot | Day 1 | Day 2 | Day 3 |
+| --- | --- | --- | --- |
+| 1 | Squat | Squat | Squat |
+| 2 | Bench press | Press | Bench press |
+| 3 | Press, once it has moved | Deadlift | Press, once it has moved |
+| 4 | `pullChoice` | none | `pullChoice` |
+| 5 | Chin-and-dip block | Chin-and-dip block | Chin-and-dip block |
+
+- The next session's day follows the day of the most recent completed lifting session, and the first rotation session is Day 1. Light-week and floor-week sessions count. The order follows completed sessions, so a missed or moved day never breaks it.
+- While neither the press nor the bench press has moved, slot 2 keeps alternating press and bench press by session, as Workouts A and B did, and slot 3 is empty on Days 1 and 3.
+- A lift still on its novice run takes its novice prescription on its heavy days: the squat on every day (Day 2 is the light squat day once section 6 has switched it on), the bench press on Days 1 and 3, and the press and the deadlift on Day 2.
+- Caps, the rest-day confirmation, "No time today," and the floor week's two-session limit work as before.
+- The session stores its day. Once the press and bench press have moved, it stores workout A on Day 2 and B on Days 1 and 3, so split chins and dips and the chin negatives keep their days.
+
+**What a moved lift does each day.**
+
+| Lift | Heavy day | Other days |
+| --- | --- | --- |
+| Squat | Day 1: top set | Day 2: 2×5 at 80% of `ref`. Day 3: 3×3 at `ref`. |
+| Bench press | Day 1: top set | Day 3: 3×6 at 85% of `ref`, each rep paused on the chest for a one-count. |
+| Press | Day 2: top set | Day 1: 3×5 at 85% of `ref`. Day 3: 3×5 at 90% of `ref`. |
+| Deadlift | Day 2: top set | none |
+
+- **Top set.** One set of `reps` at `weight`, rated like any heavy set. Back-off sets of the same reps follow at `percentWeight(the weight lifted, 0.90)`: 2 sets (the deadlift 1), and one more while the lift is on triples, after a reset, or during a maintenance break. The extra set is never more than one. Back-off sets aren't rated and change nothing. The card says to take 5% off the next back-off set if one turns into a grind.
+- **Other days** aren't heavy: no rating and no progression. Percentages use `percentWeight`. `ref` is the last top set's weight, with a triple's weight divided by 1.06.
+
+**Progression.** After a top set at `W`:
+
+```
+made, rated light or 3–4 left  -> weight = progressionWeight(W, 2 × increment), strikes = 0
+made, rated 1–2 left           -> weight = progressionWeight(W, increment), strikes = 0
+made, a grind or unrated       -> weight = W, strikes += 1
+missed                         -> weight = W, strikes += 1
+incomplete or a pain stop      -> nothing changes
+
+increment: squat 5, deadlift 5, bench press 2.5, press 1
+a made five:   lcw = lastFive = W
+a made triple: lcw = percentWeight(W, 1 / 1.06)
+
+strikes == 2 is a stall:
+  on fives   -> reps = 3, weight = percentWeight(W, 1.06), strikes = 0
+  on triples -> reset: reps = 5, weight = lcw = percentWeight(lastFive, 0.90),
+                resets += 1, strikes = 0
+```
+
+- **Short night.** A top set that was due an increase takes one increment less, down to a repeat.
+- **After a reset.** If 42 days pass without a made five above the old `lastFive`, show "The <lift> hasn't passed its old top set six weeks after a reset. It's time to review its plan." He can dismiss it.
+- A manual override of the next session sets `weight`.
+
+**Light weeks, floor weeks, and gaps.**
+
+- **Light week:** every moved lift in the session does 2×5 at `percentWeight(lcw, 0.80)` (the deadlift 1×5), whatever its day.
+- **Floor week:** on its heavy day, one set of 5 at `lcw` with no back-off sets. On its other days, 2×5 at `percentWeight(lcw, 0.80)`.
+- After either, and after 6 or 7 days away, a top set that was due an increase repeats the last top set's weight.
+- **8 to 60 days away:** section 11's drop applies to `lcw`. The lift stays moved, goes back to fives at the dropped `lcw`, and clears its strikes. From 22 days, the warm-up question works as in section 11.
+- **Pain return** (section 12): the return session is 3×5 (the deadlift 1×5) at `percentWeight(lcw, 0.90)`, on the next day the lift appears.
+
+**Easy weeks.** Section 10's trigger 5: once any main lift has moved, five calendar weeks in a row that each have a lifting session and aren't light or floor weeks. The suggestion waits while a maintenance break is running, and "Not now" quiets it for the rest of that calendar week. A moved lift also counts as on the ladder, for trigger 1, for 7 days after a stall.
+
+**Long days.** Step 4 of section 14's cut order skips the `pullChoice` lift in a rotation session that also has a moved press. The press is never cut.
+
+**Estimated max and heavy singles.**
+
+- `estimatedMax = weight × (1 + (reps + repsLeft) / 30)`, with `repsLeft` 0 for a grind, 1 for 1–2 left, 3 for 3–4 left, and 5 for light. It uses made heavy sets and top sets of 3 to 5 reps rated a grind or 1–2 left, plus heavy singles, and takes the best of the last three. With none of those yet, it uses the most recent rated heavy set.
+- **Heavy single.** On a top-set day he can swap the top set for one single at `percentWeight(estimatedMax, 0.93)`, rated the same way. The back-off sets still follow, at 90% of the planned top set. A single changes no weight, strike, or `ref`. The card says a check is due 84 days after the lift moved, or after its last single.
+- **Plate goals.** Progress shows each main lift's estimated max against its one-year goal (press 135, bench press 225, squat 315, deadlift 405) and its long-term mark (225, 315, 405, 495). The goals change no prescription. The whole plan is up for review when he reaches his goal bodyweight.
