@@ -17,7 +17,7 @@ export function LiftingView(props: { plan: SessionPlan; d: LiftingDraft; update:
   return (
     <>
       <div class="eyebrow">
-        Workout <b>{plan.workout}</b>
+        {plan.rotationDay ? 'Day' : 'Workout'} <b>{plan.rotationDay ?? plan.workout}</b>
         {weekTag ? ` · ${weekTag}` : ''}
       </div>
       {guard?.nextCut && guard.nextCutText && (
@@ -33,6 +33,7 @@ export function LiftingView(props: { plan: SessionPlan; d: LiftingDraft; update:
         </div>
       )}
       {d.cutsApplied >= 2 && <p class="cue">Drop one warm-up set from each remaining lift.</p>}
+      {d.cutsApplied >= 4 && plan.lifts.some((l) => l.skipOnLongDay) && <p class="cue">The press stays. Its sets are never cut.</p>}
       {plan.notes.map((n) => (
         <p class="note info" key={n}>
           {n}

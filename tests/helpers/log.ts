@@ -63,6 +63,7 @@ export type LiftOutcome =
   | { t: 'skipped'; madeSets: number; weight?: number }
   | { t: 'notReached' }
   | { t: 'painStop'; afterSets: number }
+  | { t: 'single'; effort?: EffortRating }
   | { t: 'calibrate'; ramp: [number, CalibrationVerdict][]; lastMissed?: boolean; effort?: EffortRating };
 
 /** Every prescribed rep made. `weight` logs a different weight (RULES.md section 3). */
@@ -77,6 +78,8 @@ export const formBroke = (weight?: number): LiftOutcome => ({ t: 'formBroke', we
 export const skipped = (madeSets: number, weight?: number): LiftOutcome => ({ t: 'skipped', madeSets, weight });
 export const notReached = (): LiftOutcome => ({ t: 'notReached' });
 export const painStop = (afterSets = 0): LiftOutcome => ({ t: 'painStop', afterSets });
+/** A heavy single in place of the top set (RULES.md section 18). */
+export const single = (effort?: EffortRating): LiftOutcome => ({ t: 'single', effort });
 export const calibrate = (
   ramp: [number, CalibrationVerdict][],
   opts: { lastMissed?: boolean; effort?: EffortRating } = {},
@@ -199,6 +202,7 @@ export class Log {
       weekType: plan.weekType,
       checkIns: o.checkIns ?? {},
       lifts,
+      ...(plan.rotationDay ? { rotationDay: plan.rotationDay } : {}),
       assist: buildAssist(plan, results.chin, results.dip),
       equipmentDown: o.equipmentDown,
       spinMinutes: o.spinMinutes,
@@ -446,7 +450,7 @@ function defaultEffort(lift: BarbellLiftId): EffortRating {
   return lift === 'row' || lift === 'powerClean' ? 'crisp' : 'rir1to2';
 }
 
-const RATED_KINDS = new Set(['heavy', 'calibration']);
+const RATED_KINDS = new Set(['heavy', 'calibration', 'top', 'single']);
 
 function buildLiftLog(lift: BarbellLiftId, lp: LiftPlan | undefined, out: LiftOutcome, o: SessionOpts): LiftLog {
   const weightArg = 'weight' in out ? out.weight : undefined;
@@ -494,6 +498,13 @@ function buildLiftLog(lift: BarbellLiftId, lp: LiftPlan | undefined, out: LiftOu
       log.sets = Array.from({ length: out.afterSets }, () => set(baseWeight, pres.reps));
       log.painStop = true;
       break;
+    case 'single': {
+      if (!lp?.single) throw new Error(`${lift} has no heavy single today`);
+      log.prescription = { kind: 'single', weight: lp.single.weight, sets: 1, reps: 1 };
+      log.sets = [set(lp.single.weight, 1)];
+      log.effort = out.effort ?? 'rir1to2';
+      break;
+    }
     case 'calibrate': {
       const cal = lp?.calibration;
       const repsPerSet = cal?.repsPerSet ?? pres.reps;

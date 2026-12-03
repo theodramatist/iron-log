@@ -139,6 +139,11 @@ describe('Data: the event store, drafts, and backups', () => {
     expect(bad((f) => Object.assign(skip(f), { kind: 'lifting', reason: 'moved' }))).toMatchObject({ ok: true });
     expect(bad((f) => (skip(f).kind = 'rest'))).toMatchObject({ ok: false });
     expect(bad((f) => (lifting(f).lifts[0]!.sets = [{ weight: '95', reps: 5 }] as never))).toMatchObject({ ok: false });
+    // Section 18: a rotation day and back-off sets are optional, and checked when present.
+    expect(bad((f) => Object.assign(lifting(f), { rotationDay: 2 }))).toMatchObject({ ok: true });
+    expect(bad((f) => Object.assign(lifting(f), { rotationDay: 4 }))).toMatchObject({ ok: false });
+    expect(bad((f) => (lifting(f).lifts[0]!.backoff = { weight: 135, reps: 5, sets: [{ weight: 135, reps: 5 }] }))).toMatchObject({ ok: true });
+    expect(bad((f) => (lifting(f).lifts[0]!.backoff = { weight: 135, reps: 5, sets: 'two' } as never))).toMatchObject({ ok: false });
     expect(bad((f) => (f.events = (f.events as AnyEvent[]).filter((e) => e.type !== 'setup')))).toMatchObject({
       ok: false,
       error: "This backup has no setup entry, so it can't be restored.",

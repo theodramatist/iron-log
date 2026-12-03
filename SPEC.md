@@ -37,6 +37,7 @@ conditioningState(input, date): ConditioningPlan   // week, phase, target, inter
 weekSummary(input, weekStart): WeekSummary         // sessions, minutes, week type, banners
 triggers(input): Suggestion[]            // light week, food lever, early-stall note, graduation
 yesterdayMove(input): YesterdayMove | null         // yesterday's missed lifting, moved to today (Q26)
+strengthEstimates(input): Record<MainLiftId, StrengthEstimate>  // estimated max against the plate goals (Q32)
 ```
 
 Session screens build a draft session in memory and save it as one event when finished, so a half-logged session never changes the plan. A draft survives the app being closed (kept in IndexedDB as a draft, not as an event).
@@ -48,7 +49,7 @@ Every event has `id`, `type`, `date` (local date), `createdAt`, and `updatedAt`.
 | Event type | Payload |
 | --- | --- |
 | `setup` | age bracket, Monday's effort ratings and chin spare reps, plate inventory, bar weight, machine steps, `pullChoice`, bodyweight |
-| `liftingSession` | workout, week type, start and end times, check-ins, per lift (prescription, warm-ups done, the layoff warm-up answer, each work set with weight, reps, form-broke and skipped flags, effort rating, pain stop, calibration result), chins and dips (assistance or added load, reps per set, spare reps, negatives done) or their substitutions, spin minutes, notes, `stopped` |
+| `liftingSession` | workout, the rotation day once a lift is on top sets (RULES.md section 18), week type, start and end times, check-ins, per lift (prescription, warm-ups done, the layoff warm-up answer, each work set with weight, reps, form-broke and skipped flags, effort rating, pain stop, calibration result), chins and dips (assistance or added load, reps per set, spare reps, negatives done) or their substitutions, spin minutes, notes, `stopped` |
 | `conditioningSession` | conditioning week, phase, short-night answer, target minutes, actual minutes, machines, intervals planned and done, notes, `stopped`, and `extra` for extra easy minutes (RULES.md section 8) |
 | `bodyweight` | pounds |
 | `waist` | inches, by tape (Q28). No rule reads it. |
@@ -60,7 +61,7 @@ Every event has `id`, `type`, `date` (local date), `createdAt`, and `updatedAt`.
 | `illness` | kind (`start` with the symptom answer, or `better`) |
 | `painCleared` | lift, how (`gone` or `clinician`) |
 | `suggestionDismissed` | suggestion kind |
-| `override` | lift, field, value, reason |
+| `override` | lift, field (`next`, `assistance`, `lcw`, `restart`, or `topSets`), value, reason |
 | `skip` | kind (`lifting` or `conditioning`), reason: `time` for "No time today," or `moved` for lifting missed and moved to the next day (RULES.md section 1) |
 
 Export format: `{ "app": "iron-log", "schemaVersion": 1, "programVersion": "2026-11-02", "exportedAt": "...", "settings": {...}, "events": [...] }`. Import validates the shape and the schema version, shows a count of events, and replaces all data only after a confirmation.
@@ -103,6 +104,7 @@ Six short steps, each one screen, with Back and Next:
   - After the last work set, effort chips appear (Light, 3–4 left, 1–2 left, Grind). If any set came up short, the rating is set to Missed and the chips are hidden. Cleans and rows show Crisp and Not crisp.
   - "Pain stop" in the card's menu.
   - A "Use a smaller jump next time" control in the post-session summary, never on the card.
+- **Top sets (RULES.md section 18, Q32):** once a main lift has moved, the session is titled "Day 1," "Day 2," or "Day 3" in place of the workout letter. A top-set card shows the top set, its effort rating as soon as that set is logged, and then the back-off sets with their weight and plates. Back-off sets are tapped like work sets, aren't rated, and are logged with the lift. The lift's menu can swap the top set for one heavy single, and the card says when a max check is due. A lift on its lighter day says so and asks for no rating.
 - **Calibration cards** replace normal cards the first time bench, rows, cleans, or dips appear. They add sets one at a time. Bench, rows, and cleans offer "Fast," "Starting to slow," and "Clearly slowed" (or "Bar speed dropped") after each set, and dips end with "5 solid with 2 or 3 to spare."
 - **Returning lifts.** A lift back from a pain stop shows "Return session at 90%" and its lighter weight. In a 22-to-60-day layoff return, each lift asks "Did that warm-up feel heavy?" after its last warm-up set and adjusts the work sets on yes.
 - **Rest timer:** after each work set, with ±30 seconds, Skip, and "Reps left on that set" chips that reset the rest (RULES.md section 14).
@@ -125,6 +127,7 @@ Monday through Sunday for the current week, with arrows for other weeks. Each da
 
 ### 5.6 Progress
 
+- **Plate goals (Q32):** at the top, each main lift's estimated max against its one-year single (press 135, bench press 225, squat 315, deadlift 405), with a bar, the set the estimate came from, the long-term mark, and a note when a max check is due.
 - One small line chart per barbell lift: work weight over time, with resets and light weeks marked.
 - Chins and dips: effective load over time.
 - Bodyweight entries over time, one a day, with an "Add weigh-in" button, the change since the first one, and when the next weigh-in is due (Q29).
@@ -133,7 +136,7 @@ Monday through Sunday for the current week, with arrows for other weeks. Each da
 
 ### 5.7 Lifts
 
-A list of every lift with its stage and next prescription. Tapping one opens its detail: `lcw`, next, stage, `hasMissed`, resets and `lastResetFrom`, light-day or once-a-week status, paused state, and history. Actions: override the next prescription (with a reason), and for a graduated lift, restart or log freely.
+A list of every lift with its stage and next prescription. Tapping one opens its detail: `lcw`, next, stage, `hasMissed`, resets and `lastResetFrom`, light-day or once-a-week status, paused state, and history. Actions: override the next prescription (with a reason), and for a graduated lift, restart or log freely. A squat, press, bench press, or deadlift still on its novice run also offers "Move to top sets," and one on top sets offers "Change the next top set" and "Restart the novice run" (RULES.md section 18).
 
 ### 5.8 Settings
 
@@ -168,7 +171,7 @@ Age bracket, bodyweight, bar and plates, assist-machine steps, `pullChoice`, spl
 
 ## 9. Non-goals
 
-Food logging, accounts, sync, multiple users, Apple Health or Apple Watch, push notifications, exercise videos, programming for lifts after they graduate (the app just logs them), and kilograms (the app is pounds only). Android should work but isn't a target.
+Food logging, accounts, sync, multiple users, Apple Health or Apple Watch, push notifications, exercise videos, programming for power cleans and rows after they graduate (the app just logs them), and kilograms (the app is pounds only). Android should work but isn't a target.
 
 ## 10. Acceptance criteria
 

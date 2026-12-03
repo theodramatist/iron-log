@@ -10,10 +10,11 @@ import { BARBELL_LIFTS, liftNoun } from './programAccess';
 import { READINGS } from './readings';
 import { replay, replayEach } from './replay';
 import { skipOn, slotSource } from './schedule';
+import { dayAfter } from './topsets';
 import type { EngineState } from './state';
 import type { EngineInput, LocalDate, PrescriptionKind, SkipEvent, SuggestionKind, Workout } from './types';
 
-const SUGGESTION_ORDER: SuggestionKind[] = ['lightWeek', 'foodLever', 'graduation', 'earlyStall'];
+const SUGGESTION_ORDER: SuggestionKind[] = ['lightWeek', 'foodLever', 'graduation', 'topSetReview', 'earlyStall'];
 
 /** At most two show; the UI takes them in this order. */
 export function bannersFor(st: EngineState, date: LocalDate): Banner[] {
@@ -57,6 +58,7 @@ export function dayPlan(input: EngineInput, st: EngineState, date: LocalDate): D
     skipReason: null,
     needsConsecutiveConfirm: false,
     workout: null,
+    rotationDay: null,
     summary: [],
     conditioning: null,
     loggedLifting,
@@ -92,6 +94,7 @@ export function dayPlan(input: EngineInput, st: EngineState, date: LocalDate): D
       kind: lifting ? 'lifting' : 'conditioning',
       status: 'done',
       workout: loggedLifting[0]?.workout ?? null,
+      rotationDay: loggedLifting[0]?.rotationDay ?? null,
       summary: loggedLifting.flatMap((e) =>
         e.lifts
           .filter((l) => l.sets.length > 0)
@@ -137,12 +140,15 @@ export function dayPlan(input: EngineInput, st: EngineState, date: LocalDate): D
   if (kind === 'lifting') {
     const session = buildSessionPlan(st, date);
     plan.workout = session.workout;
+    plan.rotationDay = session.rotationDay;
     plan.needsConsecutiveConfirm = yesterdayLift && !floor;
     plan.summary = [
       ...session.lifts.map((l) =>
         l.kind === 'calibration'
           ? `${l.label}: find the work weight`
-          : `${l.label} ${l.sets}×${l.reps} · ${formatLb(l.weight)}${kindNote(program, l.kind)}`,
+          : l.backoff
+            ? `${l.label} ${l.sets}×${l.reps} · ${formatLb(l.weight)}, then ${l.backoff.sets}×${l.backoff.reps} · ${formatLb(l.backoff.weight)}`
+            : `${l.label} ${l.sets}×${l.reps} · ${formatLb(l.weight)}${kindNote(program, l.kind)}`,
       ),
       ...session.paused.map((p) => `${p.label}: paused`),
       ...session.waiting.map((w) => `${w.label}: calibrates in a normal week`),
@@ -164,6 +170,8 @@ function kindNote(program: EngineState['program'], kind: PrescriptionKind): stri
       return ` · return at ${Math.round(program.safety.painReturnFraction * 100)}%`;
     case 'graduated':
       return ' · graduated';
+    case 'medium':
+      return ' · lighter day';
     default:
       return '';
   }
@@ -213,7 +221,7 @@ function projectCaps(days: DayPlan[], today: LocalDate, liftCap: number): void {
       left -= 1;
       continue;
     }
-    Object.assign(d, { kind: 'off', status: 'off', workout: null, summary: [], foodLines: [], message: 'Off.', projected: true });
+    Object.assign(d, { kind: 'off', status: 'off', workout: null, rotationDay: null, summary: [], foodLines: [], message: 'Off.', projected: true });
   }
 }
 
@@ -224,14 +232,21 @@ function projectCaps(days: DayPlan[], today: LocalDate, liftCap: number): void {
  */
 function projectAlternation(days: DayPlan[], today: LocalDate): void {
   let next: Workout | null = null;
+  let day: DayPlan['rotationDay'] = null;
   for (const d of days) {
     if (d.kind !== 'lifting' || d.status === 'done' || d.status === 'skipped' || d.date < today || !d.workout) continue;
     if (next === null) {
       next = d.workout;
+      day = d.rotationDay;
       continue;
     }
     next = next === 'A' ? 'B' : 'A';
     d.workout = next;
+    // Section 18: in the rotation, later planned days take the days after it.
+    if (day !== null) {
+      day = dayAfter(day);
+      d.rotationDay = day;
+    }
     d.summary = [];
     d.projected = true;
   }

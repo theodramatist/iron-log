@@ -21,7 +21,7 @@ import {
   type SpareReps,
 } from '../../../engine';
 import { Choice, Confirm, Question, Sheet, Stepper } from '../../components';
-import { effortLabel, lb, shortDate, spareLabel } from '../../format';
+import { effortLabel, lb, sessionName, shortDate, spareLabel } from '../../format';
 import { addableAssist, addableLifts, addedAssist, addedLift } from '../../session/forgotten';
 import { useApp } from '../../store';
 import { bodyweightOn, squatTotalLoad } from '../../totalLoad';
@@ -48,7 +48,7 @@ export function SessionDetail(props: { event: LoggedSession; onClose: () => void
   }
   return (
     <Sheet
-      title={`${ev.type === 'liftingSession' ? `Workout ${ev.workout}` : ev.extra ? 'Extra minutes' : 'Conditioning'} · ${shortDate(ev.date)}`}
+      title={`${ev.type === 'liftingSession' ? sessionName(ev) : ev.extra ? 'Extra minutes' : 'Conditioning'} · ${shortDate(ev.date)}`}
       onClose={props.onClose}
     >
       {ev.stopped && <p class="note alarm">Ended with Stop session. Nothing from it counts.</p>}
@@ -113,6 +113,15 @@ function LiftLine(props: { log: LiftLog; program: Program; bodyweightLb?: number
         {log.effort && <span class="small muted">{effortLabel(program, log.effort)}</span>}
       </div>
       <div class="small">{body}</div>
+      {log.backoff && log.backoff.sets.some((s) => !s.skipped) && (
+        <div class="small muted">
+          Back-off sets:{' '}
+          {log.backoff.sets
+            .filter((s) => !s.skipped)
+            .map((s) => `${lb(s.weight)} × ${s.reps}`)
+            .join(' · ')}
+        </div>
+      )}
       {total !== null && <div class="small muted num">Total load about {total} lb with your bodyweight</div>}
       {log.calibration && log.calibration.sets.length > 0 && (
         <div class="small muted">Ramp: {log.calibration.sets.map((s) => `${lb(s.weight)} × ${s.reps}`).join(', ')}</div>
@@ -189,7 +198,7 @@ function ConditioningSummary(props: { ev: ConditioningSessionEvent }) {
 
 // ------------------------------------------------------------ editing
 
-const RATED = new Set(['heavy', 'calibration']);
+const RATED = new Set(['heavy', 'calibration', 'top', 'single']);
 const CLEAN_ROW = new Set(['row', 'powerClean']);
 
 const ASSIST_NAME = { chin: 'Chins', dip: 'Dips' } as const;
@@ -273,7 +282,7 @@ function LiftingEditor(props: { event: LiftingSessionEvent; onDone: () => void }
         <div class="clock">
           <div class="num">Edit</div>
           <div class="sub">
-            Workout {ev.workout} · {shortDate(ev.date)}
+            {sessionName(ev)} · {shortDate(ev.date)}
           </div>
         </div>
       </div>

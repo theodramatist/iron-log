@@ -49,7 +49,7 @@ export function FinishView(props: { plan: SessionPlan; d: LiftingDraft; update: 
       {missing.map((lp) => (
         <div class="card" key={lp.lift}>
           <div class="card-title">{lp.label}</div>
-          <EffortChips lift={lp.lift} value={null} onChange={(e) => update(setEffort(d, lp, e))} />
+          <EffortChips lift={lp.lift} kind={lp.kind} value={null} onChange={(e) => update(setEffort(d, lp, e))} />
         </div>
       ))}
       {spare.map((m) => (
@@ -127,6 +127,10 @@ export function buildSummary(
     const next = s.next ? `${s.next.sets}×${s.next.reps} · ${lb(s.next.weight)}` : 'Calibrates next time';
     let change: string | null = null;
     if (s.resetCount > b.resetCount) change = 'Reset';
+    // Section 18: a move to top sets, and a top-set lift's stalls.
+    else if (s.top && !b.top) change = 'Moved to top sets';
+    else if (s.top && b.top && s.top.resets > b.top.resets) change = 'Reset to fives';
+    else if (s.top && b.top && s.top.reps === 3 && b.top.reps === 5) change = 'Stalled: triples next';
     else if (s.stage !== b.stage) change = STAGE_WORDS[s.stage] ?? (s.stage === 'NORMAL' && b.stage !== 'NORMAL' ? 'Back to normal' : null);
     if (s.pain === 'paused' && b.pain !== 'paused') change = 'Paused for pain';
     return { lift: lp.lift, label: labels[lp.lift]?.label ?? lp.label, next, change };

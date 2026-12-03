@@ -1,6 +1,6 @@
 // Readings of RULES.md where it was ambiguous (CLAUDE.md, ground rule 1).
 // The owner decided Q1 through Q21 on 2026-11-03, asked for Q22 and Q23 on
-// 2026-11-04, Q24 on 2026-11-09, Q26 and Q27 on 2026-11-14, Q28 through Q30 on 2026-11-16, and Q31 on 2026-11-29. Each decision is an [app rule]
+// 2026-11-04, Q24 on 2026-11-09, Q26 and Q27 on 2026-11-14, Q28 through Q30 on 2026-11-16, Q31 on 2026-11-29, and Q32 on 2026-12-02. Each decision is an [app rule]
 // in the RULES.md section named, and its number matches QUESTIONS.md. New
 // questions get a constant here and an entry there.
 
@@ -95,6 +95,40 @@ export const READINGS = {
    * line. Feet and shins are about 12% of body mass and the thighs rise only partway (Winter's segment table).
    */
   SQUAT_BODYWEIGHT_SHARE: 0.85,
+
+  // Q32 (section 18, T114 to T123): after the novice run.
+  /** The squat, press, bench press, and deadlift move to top sets when section 5 graduates them. */
+  TOP_SETS_AFTER_NOVICE: true,
+  /** One step of top-set progression, in pounds. */
+  TOP_SET_INCREMENT_LB: { squat: 5, deadlift: 5, bench: 2.5, press: 1 },
+  /** Back-off sets: this fraction of the top set, and this many, with one more on triples, after a reset, or in a maintenance break. */
+  TOP_SET_BACKOFF_FRACTION: 0.9,
+  TOP_SET_BACKOFF_SETS: { squat: 2, bench: 2, press: 2, deadlift: 1 },
+  TOP_SET_BACKOFF_REST_SEC: 150,
+  /** A stall on fives moves to triples at this multiple of the stalled weight. */
+  TRIPLES_FACTOR: 1.06,
+  /** A stall on triples resets to this fraction of the last five made. */
+  TOP_SET_RESET_FRACTION: 0.9,
+  /** After a reset, days allowed to pass the old top set before the review note. */
+  TOP_SET_REVIEW_DAYS: 42,
+  /** The lighter days, as fractions of the last top set (the squat's light day uses program.json's 80%). */
+  PRESS_LIGHT_FRACTION: 0.85,
+  PRESS_MEDIUM_FRACTION: 0.9,
+  SQUAT_MEDIUM: { sets: 3, reps: 3 },
+  /** The owner's research report gave the paused bench by feel (2 to 3 reps left). 85% is this plan's number. */
+  BENCH_VOLUME: { fraction: 0.85, sets: 3, reps: 6 },
+  /** A light week, and a floor week's lighter days, for a lift on top sets: 2×5 at this fraction of lcw. */
+  TOP_SET_EASY_FRACTION: 0.8,
+  /** Suggest a light week after this many calendar weeks in a row with lifting and no light or floor week. */
+  EASY_WEEK_AFTER_WEEKS: 5,
+  /** A heavy single: this fraction of the estimated max, offered as due this many days after the move or the last single. */
+  HEAVY_SINGLE_FRACTION: 0.93,
+  MAX_CHECK_EVERY_DAYS: 84,
+  /** Single-rep goals in pounds: about a year out, and the long-term marks. Display only. */
+  PLATE_GOALS: {
+    year: { press: 135, bench: 225, squat: 315, deadlift: 405 },
+    stretch: { press: 225, bench: 315, squat: 405, deadlift: 495 },
+  },
 
   /** Q18 (section 14): time projection estimates, in seconds. */
   BIKE_WARMUP_SEC: 300,

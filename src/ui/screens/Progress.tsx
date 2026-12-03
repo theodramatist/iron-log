@@ -7,12 +7,17 @@ import {
   bodyweightHistory,
   effectiveSettings,
   liftStates,
+  READINGS,
+  strengthEstimates,
   weekStart,
   type AnyEvent,
   type AssistLiftId,
   type BarbellLiftId,
   type LiftHistoryEntry,
+  type LiftStateView,
   type LocalDate,
+  type MainLiftId,
+  type StrengthEstimate,
 } from '../../engine';
 import { LineChart, WeekBars, type ChartPoint } from '../charts';
 import { lb, shortDate } from '../format';
@@ -22,6 +27,8 @@ import { WaistSheet } from '../BodyCheck';
 import { WeighInSheet } from './Settings';
 
 const NOT_ON_LINE: Partial<Record<LiftHistoryEntry['kind'], string>> = {
+  medium: 'lighter day',
+  single: 'heavy single',
   lightWeek: 'light week',
   floor: 'floor week',
   lightDay: 'light day',
@@ -89,11 +96,40 @@ function lastPerDay<T extends { date: LocalDate }>(points: readonly T[]): T[] {
   return [...byDate.values()];
 }
 
+const GOAL_ORDER: MainLiftId[] = ['press', 'bench', 'squat', 'deadlift'];
+
+/** One lift's estimated max against its plate goal (RULES.md section 18). */
+function GoalRow(props: { e: StrengthEstimate; s: LiftStateView; today: LocalDate }) {
+  const { e, s, today } = props;
+  const reached = e.estimate !== null && e.estimate >= e.goal;
+  const target = reached ? e.stretch : e.goal;
+  const checkDue = s.top !== null && today >= addDays(s.top.lastSingleOn ?? s.top.since, READINGS.MAX_CHECK_EVERY_DAYS);
+  return (
+    <div class="question" role="group" aria-label={`${s.label} goal`}>
+      <div class="spread">
+        <span>{s.label}</span>
+        <span class="num">{e.estimate === null ? `No estimate yet · goal ${target}` : `${e.estimate} of ${target}`}</span>
+      </div>
+      {e.estimate !== null && (
+        <div class="meter" role="img" aria-label={`${e.estimate} of ${target} pounds`}>
+          <i style={{ width: `${Math.min(100, (100 * e.estimate) / target)}%` }} />
+        </div>
+      )}
+      <p class="small muted">
+        {e.from ? `From ${lb(e.from.weight)} × ${e.from.reps} on ${shortDate(e.from.date)}${e.rough ? ', an easier set, so this is rough' : ''}. ` : ''}
+        {reached ? `Past the one-year goal of ${e.goal}.` : `Long-term mark ${e.stretch}.`}
+        {checkDue ? ' A max check is due.' : ''}
+      </p>
+    </div>
+  );
+}
+
 export function Progress() {
   const { input, today, program, repo } = useApp();
   const [weigh, setWeigh] = useState(false);
   const [measure, setMeasure] = useState(false);
   const states = useMemo(() => liftStates(input), [input]);
+  const estimates = useMemo(() => strengthEstimates(input), [input]);
   const settings = useMemo(() => effectiveSettings(input), [input]);
   const weights = useMemo(() => bodyweightHistory(input), [input]);
   const events = repo.events();
@@ -108,6 +144,14 @@ export function Progress() {
   return (
     <main class="screen">
       <h1>Progress</h1>
+      <section class="card" aria-label="Plate goals">
+        <div class="card-title">Plate goals</div>
+        <p class="small muted">Single reps in pounds. Each estimate comes from your hard sets of 3 to 5: weight × (1 + (reps + reps left) ÷ 30).</p>
+        {GOAL_ORDER.map((lift) => (
+          <GoalRow key={lift} e={estimates[lift]} s={states[lift]} today={today} />
+        ))}
+      </section>
+
       <p class="small muted">
         <span class="key-dot" aria-hidden="true" /> heavy sessions, on the line · <span class="key-dot hollow" aria-hidden="true" /> light and
         floor weeks, light days, and returns

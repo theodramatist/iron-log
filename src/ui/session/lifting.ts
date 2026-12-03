@@ -60,6 +60,12 @@ export interface LiftDraft {
   /** Calibration: the ramp sets so far, and the reps on the set being done. */
   ramp: RampSetDraft[];
   rampReps: number | null;
+  /** The back-off sets after a top set (RULES.md section 18). */
+  backoffs?: SetDraft[];
+  /** Their weight, once he changes the top set's weight. Absent means the plan's. */
+  backoffWeight?: number | null;
+  /** A heavy single today in place of the top set. */
+  single?: boolean;
 }
 
 export interface AssistRowDraft {
@@ -159,14 +165,56 @@ export function checkInsOf(d: LiftingDraft): CheckIns {
   return c;
 }
 
-/** The session's plan, from the log plus this draft's check-ins, pain answers, and equipment. */
+/**
+ * The session's plan, from the log plus this draft's check-ins, pain answers,
+ * and equipment. A lift he switched to a heavy single shows as that single.
+ */
 export function sessionPlan(input: EngineInput, d: LiftingDraft): SessionPlan {
-  return prescribe(input, d.date, { checkIns: checkInsOf(d), painAnswers: d.painAnswers, equipmentDown: d.equipmentDown });
+  const plan = prescribe(input, d.date, { checkIns: checkInsOf(d), painAnswers: d.painAnswers, equipmentDown: d.equipmentDown });
+  if (!plan.lifts.some((lp) => lp.single && d.lifts[lp.lift]?.single)) return plan;
+  return { ...plan, lifts: plan.lifts.map((lp) => (d.lifts[lp.lift]?.single ? asSingle(lp) : lp)) };
+}
+
+/** The heavy single in place of a top set (RULES.md section 18). The back-off sets stay as planned. */
+function asSingle(lp: LiftPlan): LiftPlan {
+  if (!lp.single) return lp;
+  return {
+    ...lp,
+    kind: 'single',
+    weight: lp.single.weight,
+    sets: 1,
+    reps: 1,
+    plates: lp.single.plates,
+    warmups: lp.single.warmups,
+    stageLabel: null,
+    notes: ['One heavy single in place of the top set. Stop with a rep or two left.'],
+  };
+}
+
+/** Swap a top set for a heavy single, or back. Either way the lift's card starts fresh. */
+export function setSingle(d: LiftingDraft, lp: LiftPlan, on: boolean): LiftingDraft {
+  const rest = { ...d.lifts };
+  delete rest[lp.lift];
+  if (!on || !lp.single) return { ...d, lifts: rest };
+  const single: LiftDraft = {
+    lift: lp.lift,
+    warmups: lp.single.warmups.map(() => false),
+    layoffHeavy: null,
+    weight: null,
+    sets: freshSets(1, 1),
+    effort: null,
+    painStop: false,
+    ramp: [],
+    rampReps: null,
+    single: true,
+    ...(lp.backoff ? { backoffs: freshSets(lp.backoff.sets, lp.backoff.reps) } : {}),
+  };
+  return { ...d, lifts: { ...rest, [lp.lift]: single } };
 }
 
 // ------------------------------------------------------------ lifts
 
-const RATED = new Set(['heavy', 'calibration']);
+const RATED = new Set(['heavy', 'calibration', 'top', 'single']);
 const CLEAN_ROW = new Set<BarbellLiftId>(['powerClean', 'row']);
 
 export const isRated = (lp: LiftPlan): boolean => RATED.has(lp.kind);
@@ -190,7 +238,44 @@ export function liftDraft(d: LiftingDraft, lp: LiftPlan): LiftDraft {
     painStop: false,
     ramp: [],
     rampReps: lp.calibration ? lp.calibration.repsPerSet : null,
+    ...(lp.backoff ? { backoffs: freshSets(lp.backoff.sets, lp.backoff.reps) } : {}),
   };
+}
+
+/** The back-off sets' drafts, for a top-set lift (RULES.md section 18). */
+export function backoffDrafts(lp: LiftPlan, l: LiftDraft): SetDraft[] {
+  if (!lp.backoff) return [];
+  return l.backoffs && l.backoffs.length === lp.backoff.sets ? l.backoffs : freshSets(lp.backoff.sets, lp.backoff.reps);
+}
+
+/** Their weight: the plan's, or 90% of a top set he changed, and never above the top set he lifted. */
+export function backoffWeightOf(lp: LiftPlan, l: LiftDraft): number {
+  if (!lp.backoff) return 0;
+  const planned = l.backoffWeight ?? lp.backoff.weight;
+  return lp.kind === 'single' ? planned : Math.min(planned, workWeightOf(lp, l));
+}
+
+function editBackoff(d: LiftingDraft, lp: LiftPlan, i: number, edit: (s: SetDraft) => SetDraft): LiftingDraft {
+  return withLift(d, lp, (l) => ({ ...l, backoffs: backoffDrafts(lp, l).map((s, j) => (j === i ? edit(s) : s)) }));
+}
+
+export function tapBackoff(d: LiftingDraft, lp: LiftPlan, i: number): LiftingDraft {
+  const reps = lp.backoff?.reps ?? lp.reps;
+  return editBackoff(d, lp, i, (s) => (s.state === 'done' ? { ...s, state: 'todo', reps, formBroke: false } : { ...s, state: 'done' }));
+}
+
+export function lowerBackoffReps(d: LiftingDraft, lp: LiftPlan, i: number): LiftingDraft {
+  const reps = lp.backoff?.reps ?? lp.reps;
+  return editBackoff(d, lp, i, (s) => ({ ...s, state: 'done', reps: Math.max(0, (s.state === 'done' ? s.reps : reps) - 1) }));
+}
+
+export function toggleBackoffForm(d: LiftingDraft, lp: LiftPlan, i: number): LiftingDraft {
+  return editBackoff(d, lp, i, (s) => ({ ...s, state: 'done', formBroke: !s.formBroke }));
+}
+
+export function toggleBackoffSkipped(d: LiftingDraft, lp: LiftPlan, i: number): LiftingDraft {
+  const reps = lp.backoff?.reps ?? lp.reps;
+  return editBackoff(d, lp, i, (s) => ({ ...s, state: s.state === 'skipped' ? 'todo' : 'skipped', reps, formBroke: false }));
 }
 
 function withLift(d: LiftingDraft, lp: LiftPlan, edit: (l: LiftDraft) => LiftDraft): LiftingDraft {
@@ -213,8 +298,9 @@ export function answerLayoffHeavy(d: LiftingDraft, lp: LiftPlan, heavy: boolean)
   return withLift(d, lp, (l) => ({ ...l, layoffHeavy: heavy }));
 }
 
-export function setWorkWeight(d: LiftingDraft, lp: LiftPlan, weight: number | null): LiftingDraft {
-  return withLift(d, lp, (l) => ({ ...l, weight }));
+/** `backoffWeight` goes with a changed top set: 90% of it, worked out where the plates are known. */
+export function setWorkWeight(d: LiftingDraft, lp: LiftPlan, weight: number | null, backoffWeight: number | null = null): LiftingDraft {
+  return withLift(d, lp, (l) => ({ ...l, weight, ...(lp.backoff ? { backoffWeight: weight === null ? null : backoffWeight } : {}) }));
 }
 
 function editSet(d: LiftingDraft, lp: LiftPlan, i: number, edit: (s: SetDraft) => SetDraft): LiftingDraft {
@@ -499,7 +585,9 @@ export function progressOf(plan: SessionPlan, d: LiftingDraft): SessionProgress 
     const l = d.lifts[lp.lift];
     if (!l) continue;
     warmupsDone[lp.lift] = l.warmups.filter(Boolean).length;
-    workSetsDone[lp.lift] = l.painStop ? lp.sets : l.sets.filter((s) => s.state !== 'todo').length;
+    const total = lp.sets + (lp.backoff?.sets ?? 0);
+    const logged = l.sets.filter((s) => s.state !== 'todo').length + backoffDrafts(lp, l).filter((s) => s.state !== 'todo').length;
+    workSetsDone[lp.lift] = l.painStop ? total : logged;
   }
   const assistDone =
     assistRows(plan, d).filter((r) => r.done).length + Object.values(d.substitutions).flat().filter((r) => r !== null).length;
@@ -527,6 +615,16 @@ function liftLog(lp: LiftPlan, l: LiftDraft | undefined, painAnswer: 'gone' | 's
   }
   // Untouched sets at Finish were never done: they count as skipped, not missed (section 4).
   log.sets = l.sets.map((s) => (s.state === 'done' ? setLog(W, s) : { weight: W, reps: 0, skipped: true }));
+  // Back-off sets are logged for the record. They change nothing (section 18).
+  const backoffs = backoffDrafts(lp, l);
+  if (lp.backoff && backoffs.some((s) => s.state === 'done')) {
+    const bw = backoffWeightOf(lp, l);
+    log.backoff = {
+      weight: bw,
+      reps: lp.backoff.reps,
+      sets: backoffs.map((s) => (s.state === 'done' ? setLog(bw, s) : { weight: bw, reps: 0, skipped: true })),
+    };
+  }
   if (isRated(lp) && log.sets.some((s) => !s.skipped)) {
     if (liftMissed(lp, l)) log.effort = 'missed';
     else if (l.effort && l.effort !== 'missed') log.effort = l.effort;
@@ -570,6 +668,7 @@ export function toLiftingEvent(plan: SessionPlan, d: LiftingDraft, opts: { ended
     type: 'liftingSession',
     date: d.date,
     workout: plan.workout,
+    ...(plan.rotationDay ? { rotationDay: plan.rotationDay } : {}),
     weekType: plan.weekType,
     checkIns: checkInsOf(d),
     lifts,

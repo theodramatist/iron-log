@@ -9,6 +9,7 @@ import type {
   LiftingSessionEvent,
   LocalDate,
   PrescriptionKind,
+  RotationDay,
   Stage,
   SuggestionKind,
   WeekType,
@@ -29,6 +30,27 @@ export interface CalibrationPlan {
   buttons: string[];
   /** Total work sets once the ramp ends (the slowed set counts as the first). */
   workSets: number;
+}
+
+/** The back-off sets after a top set (section 18). */
+export interface BackoffPlan {
+  weight: number;
+  sets: number;
+  reps: number;
+  plates: number[];
+  restSec: number;
+  /** Of the top set's weight, so the card can follow a changed top set. */
+  fraction: number;
+}
+
+/** A heavy single he can do in place of today's top set (section 18). */
+export interface SinglePlan {
+  weight: number;
+  plates: number[];
+  warmups: WarmupSet[];
+  /** A check is due: 84 days since the lift moved to top sets, or since its last single. */
+  due: boolean;
+  dueOn: LocalDate;
 }
 
 export interface LiftPlan {
@@ -53,6 +75,12 @@ export interface LiftPlan {
   /** 22-to-60-day return: the work weight if "Did that warm-up feel heavy?" is yes. */
   layoffHeavyWeight: number | null;
   calibration: CalibrationPlan | null;
+  /** Back-off sets after a top set, or null. */
+  backoff: BackoffPlan | null;
+  /** The heavy single on offer in place of a top set, or null. */
+  single: SinglePlan | null;
+  /** Section 14's fourth cut skips this lift on a long day, so the press stays. */
+  skipOnLongDay: boolean;
 }
 
 export interface PausedLiftPlan {
@@ -118,6 +146,8 @@ export interface PendingQuestion {
 export interface SessionPlan {
   date: LocalDate;
   workout: Workout;
+  /** The day of section 18's rotation, or null while sessions still alternate A and B. */
+  rotationDay: RotationDay | null;
   weekType: WeekType;
   programWeek: number;
   daysAway: number | null;
@@ -190,6 +220,8 @@ export interface DayPlan {
   skipReason: 'time' | 'moved' | null;
   needsConsecutiveConfirm: boolean;
   workout: Workout | null;
+  /** The day of section 18's rotation, when it's running. The screens show it in place of the workout letter. */
+  rotationDay: RotationDay | null;
   /** "Squat 3×5 · 115" lines. */
   summary: string[];
   /** A later planned lifting day in a week summary: its letter follows alternation, and its weights wait on the sessions before it. */
